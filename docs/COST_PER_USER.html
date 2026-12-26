@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultEdu CRM v2.1 — Exact-Rupee Cost-per-User Sheet</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 9mm 11mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #0f172a;
+      background: #e2e8f0;
+      font-size: 8pt;
+      line-height: 1.28;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page {
+      width: 297mm;
+      min-height: 210mm;
+      max-height: 210mm;
+      margin: 12px auto;
+      padding: 9mm 11mm;
+      background: #ffffff;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff;
+      }
+      .page {
+        width: auto;
+        min-height: auto;
+        max-height: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        overflow: visible;
+      }
+    }
+
+    /* Header */
+    .header {
+      background: #0f172a;
+      color: #ffffff;
+      border-radius: 7px;
+      padding: 9px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header h1 {
+      font-size: 13pt;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      margin-bottom: 2px;
+    }
+
+    .header-meta {
+      font-size: 7.2pt;
+      color: #cbd5e1;
+    }
+
+    .header-meta code {
+      color: #e2e8f0;
+      background: transparent;
+      border: none;
+      padding: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 6.9pt;
+    }
+
+    .header-badges {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .badge-green {
+      background: #059669;
+      color: #ffffff;
+      font-size: 6.9pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge-slate {
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #e2e8f0;
+      font-size: 6.9pt;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Top 3 KPI Highlight Cards */
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .kpi-card {
+      border-radius: 6px;
+      padding: 7px 11px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kpi-card.primary {
+      background: #ecfdf5;
+      border: 1.5px solid #10b981;
+    }
+
+    .kpi-card.dark {
+      background: #0f172a;
+      border: 1px solid #0f172a;
+      color: #ffffff;
+    }
+
+    .kpi-label {
+      font-size: 6.7pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #475569;
+    }
+
+    .kpi-card.primary .kpi-label { color: #065f46; }
+    .kpi-card.dark .kpi-label { color: #6ee7b7; }
+
+    .kpi-sub {
+      font-size: 6.8pt;
+      color: #64748b;
+      margin-top: 1px;
+    }
+
+    .kpi-card.primary .kpi-sub { color: #047857; }
+    .kpi-card.dark .kpi-sub { color: #cbd5e1; }
+
+    .kpi-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 16pt;
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+
+    .kpi-card.primary .kpi-val { color: #064e3b; }
+    .kpi-card.dark .kpi-val { color: #ffffff; }
+
+    /* Table */
+    .table-wrap {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 7.25pt;
+      line-height: 1.24;
+    }
+
+    thead tr.group-row th {
+      background: #1e293b;
+      color: #ffffff;
+      padding: 3.5px 6px;
+      font-size: 6.8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid #334155;
+    }
+
+    thead tr.group-row th.grp-primary {
+      background: #065f46;
+      color: #ecfdf5;
+    }
+
+    thead tr.col-row th {
+      background: #f1f5f9;
+      color: #334155;
+      padding: 3.5px 6px;
+      font-size: 6.65pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      border-bottom: 1px solid #cbd5e1;
+    }
+
+    thead th.num, tbody td.num {
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 3.4px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .sec-banner td {
+      background: #e2e8f0;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 6.9pt;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 6px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+
+    .sub-row td {
+      background: #f8fafc;
+      font-weight: 700;
+      color: #0f172a;
+      border-top: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
+    }
+
+    .total-row td {
+      background: #0f172a;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 7.5pt;
+      padding: 4.5px 6px;
+      border-bottom: 1px solid #0f172a;
+    }
+
+    .total-row td.hi {
+      color: #6ee7b7;
+    }
+
+    .savings-row td {
+      background: #ecfdf5;
+      color: #065f46;
+      font-weight: 800;
+      border-bottom: 1px solid #a7f3d0;
+    }
+
+    .pct-row td {
+      background: #f0fdf4;
+      color: #047857;
+      font-weight: 800;
+    }
+
+    .col-primary {
+      background: rgba(16, 185, 129, 0.05);
+    }
+
+    .zero-row td {
+      background: #f0fdf4;
+      color: #065f46;
+    }
+
+    .muted {
+      color: #475569;
+      font-size: 6.8pt;
+    }
+
+    /* Bottom Notes Grid */
+    .notes-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 8px;
+    }
+
+    .note-box {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 5px;
+      padding: 5.5px 9px;
+      font-size: 6.9pt;
+      line-height: 1.29;
+      color: #334155;
+    }
+
+    .note-box strong {
+      color: #0f172a;
+    }
+
+    .note-box.amber {
+      background: #fffbeb;
+      border-color: #fcd34d;
+      color: #78350f;
+    }
+
+    .note-box.amber strong {
+      color: #78350f;
+    }
+
+    .footer {
+      margin-top: auto;
+      border-top: 1px solid #cbd5e1;
+      padding-top: 4px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 6.6pt;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <!-- Header Banner -->
+    <header class="header">
+      <div>
+        <h1>VaultEdu CRM v2.1 — Exact-Rupee Cost-per-User &amp; Unit Economics Sheet</h1>
+        <div class="header-meta">
+          Live Simulator: <code>https://vaultedu-crm.vercel.app/economics</code> &nbsp;•&nbsp;
+          Exact Source Parity: <code>src/components/UnitEconomicsSimulator.tsx</code> &nbsp;•&nbsp;
+          NOVA ’26 AI Hackathon, IIM Bangalore
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="badge-green">Pre-GST Dec 2026 India Rates</span>
+        <span class="badge-slate">₹0 Per-Seat SaaS • ₹0 BSP Markup</span>
+      </div>
+    </header>
+
+    <!-- Top 3 KPI Highlight Cards (Primary 200-Seat Profile) -->
+    <section class="kpis">
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Platform Only / Seat / Mo</div>
+          <div class="kpi-sub">₹11,600 fixed infra ÷ 200 seats • ₹0 SaaS fee</div>
+        </div>
+        <div class="kpi-val">₹58.00</div>
+      </div>
+      <div class="kpi-card primary">
+        <div>
+          <div class="kpi-label">All-In Loaded / Seat @ 200 Seats</div>
+          <div class="kpi-sub">₹44,463.37/mo total org bill (rounded ₹44,463)</div>
+        </div>
+        <div class="kpi-val">₹222.32</div>
+      </div>
+      <div class="kpi-card dark">
+        <div>
+          <div class="kpi-label">Annual Savings vs. Legacy Stack</div>
+          <div class="kpi-sub">92.1% less than ₹2,800/seat legacy benchmark</div>
+        </div>
+        <div class="kpi-val">₹61.86L/yr</div>
+      </div>
+    </section>
+
+    <!-- Full 3-Tier Exact Comparison Table -->
+    <section class="table-wrap">
+      <table>
+        <thead>
+          <tr class="group-row">
+            <th style="width:24%; text-align:left;" rowspan="2">Line Item</th>
+            <th style="width:28%; text-align:left;" rowspan="2">Verified India Rate / Basis (Dec 2026 ex-GST)</th>
+            <th colspan="2" style="width:16%; text-align:center;">50-Seat Univ Cell</th>
+            <th colspan="2" class="grp-primary" style="width:16%; text-align:center;">200-Seat EdTech (Primary)</th>
+            <th colspan="2" style="width:16%; text-align:center;">500-Seat Campus Group</th>
+          </tr>
+          <tr class="col-row">
+            <th class="num">Org / Mo</th>
+            <th class="num">Per Seat</th>
+            <th class="num col-primary">Org / Mo</th>
+            <th class="num col-primary">Per Seat</th>
+            <th class="num">Org / Mo</th>
+            <th class="num">Per Seat</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="sec-banner">
+            <td colspan="8">Section A — Fixed Sovereign Platform &amp; Security Infrastructure (Mumbai / India Data Residency — ap-south-1)</td>
+          </tr>
+          <tr>
+            <td><strong>Fixed Sovereign Infra Bundle</strong></td>
+            <td class="muted">VPS + WireGuard VPN/TURN + encrypted backups + DLT + SSL*</td>
+            <td class="num">₹6,195.00</td>
+            <td class="num">₹123.90</td>
+            <td class="num col-primary">₹11,600.00</td>
+            <td class="num col-primary">₹58.00</td>
+            <td class="num">₹21,400.00</td>
+            <td class="num">₹42.80</td>
+          </tr>
+          <tr class="zero-row">
+            <td><strong>Per-Seat CRM SaaS License</strong></td>
+            <td class="muted">Sovereign self-hosted deployment — zero seat licensing fee</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+          </tr>
+          <tr class="sub-row">
+            <td colspan="2">SUBTOTAL A — PLATFORM COST PER COUNSELLOR SEAT / MONTH</td>
+            <td class="num">₹6,195.00</td>
+            <td class="num">₹123.90</td>
+            <td class="num col-primary">₹11,600.00</td>
+            <td class="num col-primary">₹58.00</td>
+            <td class="num">₹21,400.00</td>
+            <td class="num">₹42.80</td>
+          </tr>
+
+          <tr class="sec-banner">
+            <td colspan="8">Section B — Variable Channel, Telecom &amp; AI Usage (Direct-to-Provider APIs • Zero BSP/CPaaS Markups)</td>
+          </tr>
+          <tr>
+            <td><strong>Outbound Voice Calls (Plivo SIP)</strong></td>
+            <td class="muted">250 mins/seat/mo @ ₹0.38/min direct SIP trunk</td>
+            <td class="num">₹4,750.00</td>
+            <td class="num">₹95.00</td>
+            <td class="num col-primary">₹19,000.00</td>
+            <td class="num col-primary">₹95.00</td>
+            <td class="num">₹47,500.00</td>
+            <td class="num">₹95.00</td>
+          </tr>
+          <tr>
+            <td><strong>Domestic DID Rental (Plivo India)</strong></td>
+            <td class="muted">₹200/mo per 50 seats (<code>ceil(seats/50)×200</code> → 1 / 4 / 10 DIDs)</td>
+            <td class="num">₹200.00</td>
+            <td class="num">₹4.00</td>
+            <td class="num col-primary">₹800.00</td>
+            <td class="num col-primary">₹4.00</td>
+            <td class="num">₹2,000.00</td>
+            <td class="num">₹4.00</td>
+          </tr>
+          <tr>
+            <td><strong>WhatsApp Business API (Meta India)</strong></td>
+            <td class="muted">180 msgs: 83% Util @ ₹0.115 (1st 1,000 free/mo) + 17% Mktg @ ₹0.8631; ₹0 BSP</td>
+            <td class="num">₹2,064.59</td>
+            <td class="num">₹41.29</td>
+            <td class="num col-primary">₹8,603.37</td>
+            <td class="num col-primary">₹43.02</td>
+            <td class="num">₹21,680.93</td>
+            <td class="num">₹43.36</td>
+          </tr>
+          <tr>
+            <td><strong>DLT Transactional / Service SMS</strong></td>
+            <td class="muted">50 SMS segments/seat/mo @ ₹0.17/SMS (TRAI Direct)</td>
+            <td class="num">₹425.00</td>
+            <td class="num">₹8.50</td>
+            <td class="num col-primary">₹1,700.00</td>
+            <td class="num col-primary">₹8.50</td>
+            <td class="num">₹4,250.00</td>
+            <td class="num">₹8.50</td>
+          </tr>
+          <tr>
+            <td><strong>Transactional Email (AWS SES)</strong></td>
+            <td class="muted">200 emails/seat/mo @ ₹0.009/email (Mumbai <code>ap-south-1</code>)</td>
+            <td class="num">₹90.00</td>
+            <td class="num">₹1.80</td>
+            <td class="num col-primary">₹360.00</td>
+            <td class="num col-primary">₹1.80</td>
+            <td class="num">₹900.00</td>
+            <td class="num">₹1.80</td>
+          </tr>
+          <tr class="zero-row">
+            <td><strong>Web Chat, WebRTC Video &amp; Kiosk</strong></td>
+            <td class="muted">Self-hosted TURN/STUN bundled in Section A; ₹0/min incremental</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹0.00</td>
+          </tr>
+          <tr>
+            <td><strong>Gemini 3.5 Flash-Lite AI Assists</strong></td>
+            <td class="muted">150 PII-stripped assists/seat @ ₹0.08 (Postgres <code>AiCache</code>)</td>
+            <td class="num">₹600.00</td>
+            <td class="num">₹12.00</td>
+            <td class="num col-primary">₹2,400.00</td>
+            <td class="num col-primary">₹12.00</td>
+            <td class="num">₹6,000.00</td>
+            <td class="num">₹12.00</td>
+          </tr>
+          <tr class="sub-row">
+            <td colspan="2">SUBTOTAL B — VARIABLE CONSUMPTION PER COUNSELLOR SEAT / MONTH</td>
+            <td class="num">₹8,129.59</td>
+            <td class="num">₹162.59</td>
+            <td class="num col-primary">₹32,863.37</td>
+            <td class="num col-primary">₹164.32</td>
+            <td class="num">₹82,330.93</td>
+            <td class="num">₹164.66</td>
+          </tr>
+
+          <tr class="sec-banner">
+            <td colspan="8">Section C — Headline Summary &amp; Legacy Indian EdTech Stack Comparison</td>
+          </tr>
+          <tr class="total-row">
+            <td colspan="2">ALL-IN LOADED SOVEREIGN COST (SECTION A + B, PRE-GST)</td>
+            <td class="num">₹14,324.59</td>
+            <td class="num hi">₹286.49</td>
+            <td class="num">₹44,463.37</td>
+            <td class="num hi">₹222.32</td>
+            <td class="num">₹1,03,730.93</td>
+            <td class="num hi">₹207.46</td>
+          </tr>
+          <tr>
+            <td colspan="2"><strong>Legacy Enterprise CRM + CPaaS + BSP Benchmark</strong> <span class="muted">(typical Indian EdTech bundled stack)</span></td>
+            <td class="num">₹1,40,000.00</td>
+            <td class="num">₹2,800.00</td>
+            <td class="num col-primary">₹5,60,000.00</td>
+            <td class="num col-primary">₹2,800.00</td>
+            <td class="num">₹14,00,000.00</td>
+            <td class="num">₹2,800.00</td>
+          </tr>
+          <tr>
+            <td colspan="2"><strong>Monthly Savings vs. Legacy Stack (INR)</strong></td>
+            <td class="num">₹1,25,675.41</td>
+            <td class="num">₹2,513.51</td>
+            <td class="num col-primary">₹5,15,536.63</td>
+            <td class="num col-primary">₹2,577.68</td>
+            <td class="num">₹12,96,269.07</td>
+            <td class="num">₹2,592.54</td>
+          </tr>
+          <tr class="savings-row">
+            <td colspan="2">ANNUAL INSTITUTIONAL SAVINGS VS. LEGACY STACK (× 12 MONTHS)</td>
+            <td class="num">₹15.08 L/yr</td>
+            <td class="num">₹30,162.10</td>
+            <td class="num">₹61.86 L/yr</td>
+            <td class="num">₹30,932.20</td>
+            <td class="num">₹1.56 Cr/yr</td>
+            <td class="num">₹31,110.46</td>
+          </tr>
+          <tr class="pct-row">
+            <td colspan="2">TOTAL COST REDUCTION (%) VS. ₹2,800/SEAT LEGACY BENCHMARK</td>
+            <td class="num" colspan="2" style="text-align:center;">89.8% (89.77%)</td>
+            <td class="num" colspan="2" style="text-align:center;">92.1% (92.06%)</td>
+            <td class="num" colspan="2" style="text-align:center;">92.6% (92.59%)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Bottom Footnotes -->
+    <section class="notes-grid">
+      <div class="note-box">
+        <strong>*Fixed Sovereign Infra Tiers &amp; WhatsApp Deduction Proof:</strong>
+        50-Seat (≤60): 4 vCPU / 8 GB Mumbai VPS + 2 GB VPN/TURN + backups + DLT + SSL = <strong>₹6,195/mo</strong>.
+        200-Seat (≤250): 4 vCPU / 16 GB + 4 GB VPN/TURN = <strong>₹11,600/mo</strong>.
+        500-Seat (&gt;250): 8 vCPU / 32 GB + dedicated TURN/VPN = <strong>₹21,400/mo</strong>.
+        WhatsApp monthly org calc deducts 1,000 free Utility/Service msgs first:
+        50-seat <code>(7,470−1,000)×0.115 + 1,530×0.8631 = ₹2,064.59</code>;
+        200-seat <code>(29,880−1,000)×0.115 + 6,120×0.8631 = ₹8,603.37</code>;
+        500-seat <code>(74,700−1,000)×0.115 + 15,300×0.8631 = ₹21,680.93</code>.
+        Exact INR annual savings: ₹15,08,104.88 / ₹61,86,439.54 / ₹1,55,55,228.84.
+      </div>
+      <div class="note-box amber">
+        <strong>Section D — Zero-Budget Hackathon Build Note:</strong>
+        The live evaluator deployment at <code>vaultedu-crm.vercel.app</code> operates at
+        <strong>₹0 out-of-pocket</strong> (Vercel Hobby + Supabase Mumbai Free Tier + Gemini Free Tier +
+        Jitsi Meet + unified gateway simulator). All figures above audit exact pre-GST Indian production
+        unit costs matching the interactive simulator and CSV workbook (<code>docs/COST_PER_USER.csv</code>).
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span><strong>VaultEdu CRM (v2.1)</strong> — TAWG Creatology EduCRM Case • All rates pre-GST, verified Dec 2026 India</span>
+      <span>Standalone A4 Landscape Financial Sheet • Page 1 of 1 • Zero external CDN dependencies</span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultEdu CRM v2.1 — One-Page Security & DPDP Act (2027) Note</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 9mm 11mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #0f172a;
+      background: #e2e8f0;
+      font-size: 8.6pt;
+      line-height: 1.31;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page {
+      width: 210mm;
+      min-height: 297mm;
+      max-height: 297mm;
+      margin: 12px auto;
+      padding: 8mm 10mm;
+      background: #ffffff;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 5.5px;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff;
+      }
+      .page {
+        width: auto;
+        min-height: auto;
+        max-height: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        overflow: visible;
+      }
+    }
+
+    /* Header Banner */
+    .header {
+      background: #0f172a;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-left h1 {
+      font-size: 11.4pt;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      line-height: 1.18;
+      margin-bottom: 2.5px;
+    }
+
+    .header-meta {
+      font-size: 6.9pt;
+      color: #cbd5e1;
+      line-height: 1.25;
+    }
+
+    .header-meta code {
+      color: #e2e8f0;
+      background: transparent;
+      border: none;
+      padding: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 6.8pt;
+    }
+
+    .header-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .pill-emerald {
+      background: #059669;
+      color: #ffffff;
+      font-size: 7pt;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .pill-sub {
+      font-size: 6.7pt;
+      color: #94a3b8;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Thesis Strip */
+    .thesis {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-left: 3.5px solid #059669;
+      border-radius: 5px;
+      padding: 4.5px 9px;
+      font-size: 7.2pt;
+      line-height: 1.27;
+    }
+
+    .thesis strong {
+      color: #065f46;
+    }
+
+    /* KPI Strip */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5.5px;
+    }
+
+    .kpi {
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      border-radius: 5px;
+      padding: 4px 7px;
+    }
+
+    .kpi-val {
+      font-size: 9.2pt;
+      font-weight: 800;
+      color: #0f172a;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      line-height: 1.15;
+    }
+
+    .kpi-lbl {
+      font-size: 6.2pt;
+      color: #475569;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-top: 1px;
+    }
+
+    /* 2-Column Layer Grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5.5px;
+    }
+
+    .card {
+      border: 1px solid #e2e8f0;
+      border-radius: 5.5px;
+      padding: 5.5px 8px;
+      background: #ffffff;
+      break-inside: avoid;
+    }
+
+    .card-wide {
+      grid-column: 1 / -1;
+    }
+
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 5px;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 2.5px;
+      margin-bottom: 3.5px;
+    }
+
+    .card-title h2 {
+      font-size: 7.75pt;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.01em;
+    }
+
+    .card-tag {
+      font-size: 6pt;
+      font-weight: 700;
+      color: #1d4ed8;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 3.5px;
+      padding: 0.5px 4.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: nowrap;
+    }
+
+    .card ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 2.3px;
+    }
+
+    .card li {
+      position: relative;
+      padding-left: 8px;
+      font-size: 6.95pt;
+      line-height: 1.25;
+      color: #1e293b;
+    }
+
+    .card li::before {
+      content: "▪";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: #059669;
+      font-weight: 700;
+    }
+
+    .card p {
+      font-size: 6.95pt;
+      line-height: 1.26;
+      color: #1e293b;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 6.4pt;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 2.5px;
+      padding: 0 2px;
+      color: #0f172a;
+    }
+
+    /* Compliance Matrix Table */
+    .matrix-wrap {
+      border: 1px solid #cbd5e1;
+      border-radius: 5.5px;
+      overflow: hidden;
+    }
+
+    .matrix-head {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 3.8px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .matrix-head h2 {
+      font-size: 7.5pt;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .matrix-head span {
+      font-size: 6.4pt;
+      color: #6ee7b7;
+      font-weight: 700;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 6.75pt;
+      line-height: 1.22;
+    }
+
+    thead th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 700;
+      text-align: left;
+      padding: 3px 6px;
+      border-bottom: 1px solid #cbd5e1;
+      font-size: 6.25pt;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    tbody td {
+      padding: 2.9px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: middle;
+      color: #1e293b;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    .rule-badge {
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+
+    .proof-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 6.1pt;
+      color: #065f46;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 3px;
+      padding: 0.5px 3.5px;
+      display: inline-block;
+      margin: 0.5px 1px 0.5px 0;
+    }
+
+    /* Footer */
+    .footer {
+      margin-top: auto;
+      border-top: 1px solid #cbd5e1;
+      padding-top: 3.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 6.4pt;
+      color: #475569;
+    }
+
+    .footer strong {
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <!-- Header Banner -->
+    <header class="header">
+      <div class="header-left">
+        <h1>VaultEdu CRM v2.1 — Data Security &amp; DPDP Act (2027) Architecture Note</h1>
+        <div class="header-meta">
+          Live Demo: <code>https://vaultedu-crm.vercel.app</code> &nbsp;•&nbsp;
+          Repo: <code>github.com/abhinavsingh27022006-boop/vaultedu-crm</code> &nbsp;•&nbsp;
+          NOVA ’26 AI Hackathon, IIM Bangalore
+        </div>
+      </div>
+      <div class="header-right">
+        <span class="pill-emerald">DPDP Act 2027 Ready</span>
+        <span class="pill-sub">Effective May 13, 2027 • Max Penalty ₹250 Cr</span>
+      </div>
+    </header>
+
+    <!-- Threat Model & Containment Thesis -->
+    <section class="thesis">
+      <strong>Threat Model &amp; Zero-PII Thesis:</strong> Built to eliminate the five dominant Indian admissions leakage vectors —
+      <em>insider lead poaching, personal WhatsApp shadow IT, home/off-campus logins, analog screen photography, and DPDP non-compliance</em>.
+      <strong>Core Invariant:</strong> Zero raw student PII (phone, email, Aadhaar, or ciphertext) ever crosses the server boundary to the browser,
+      Chrome DevTools JSON, or third-party AI. Outbound comms resolve encrypted contacts strictly inside server RAM via <code>lead_id</code>.
+    </section>
+
+    <!-- Executive Security Metrics -->
+    <section class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-val">AES-256-GCM</div>
+        <div class="kpi-lbl">12B IV + Auth Tag at Rest</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val">8s Heartbeat</div>
+        <div class="kpi-lbl">Active Revocation Kill-Switch</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val">403 / ≤25 Rows</div>
+        <div class="kpi-lbl">Hard Export Block &amp; Cap</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val">SHA-256 Chain</div>
+        <div class="kpi-lbl">Tamper-Evident Audit Ledger</div>
+      </div>
+    </section>
+
+    <!-- 5 Defense Layers (2-Column Grid) -->
+    <section class="grid-2">
+      <!-- Layer 1 -->
+      <article class="card">
+        <div class="card-title">
+          <h2>Layer 1 — Network &amp; Workstation Perimeter</h2>
+          <span class="card-tag">ip.ts • perimeter.ts</span>
+        </div>
+        <ul>
+          <li><strong>Office IP / CIDR Allowlist:</strong> <code>extractClientIp()</code> normalizes <code>x-forwarded-for</code> / <code>x-real-ip</code> (incl. IPv4-mapped IPv6). <code>isIpAllowed()</code> performs bitwise IPv4 CIDR matching against active <code>OfficeIpAllowlist</code> rows; non-office IPs fail closed with <code>403 BLOCKED_IP</code>.</li>
+          <li><strong>Hardware-Bound Device Cookie:</strong> 12h HS256 JWT (<code>vaultedu_session</code>) + 32-byte random device token (<code>vaultedu_device</code>), both <code>HttpOnly; SameSite=Lax; Secure</code> (prod). DB stores only SHA-256 <code>tokenHash</code>; access requires <code>RegisteredDevice.status === "APPROVED"</code>.</li>
+          <li><strong>8-Second Kill-Switch Heartbeat:</strong> <code>GET /api/security/heartbeat</code> checks perimeter live every 8s (zero audit-log spam on <code>200</code>). Revoking a device instantly locks out the session with <code>403 BLOCKED_DEVICE</code> without user clicks.</li>
+          <li><strong>Judge Sandbox Gate:</strong> <code>POST /api/security/sandbox-enroll</code> is strictly gated behind <code>DEMO_MODE !== "false"</code>; production mode returns <code>403 DEMO_MODE_DISABLED</code> behind static office IP / WireGuard VPN.</li>
+        </ul>
+      </article>
+
+      <!-- Layer 2 -->
+      <article class="card">
+        <div class="card-title">
+          <h2>Layer 2 — Encryption, Masking &amp; Redaction</h2>
+          <span class="card-tag">crypto.ts • serializers.ts</span>
+        </div>
+        <ul>
+          <li><strong>AES-256-GCM at Rest:</strong> Phone &amp; email are encrypted per record with a unique 12-byte random IV + GCM auth tag (<code>iv:tag:cipher</code>). Staff passwords use <code>scrypt</code> (16B random salt) + constant-time <code>timingSafeEqual</code>.</li>
+          <li><strong>Blind HMAC-SHA256 Deduplication:</strong> <code>hashPhoneLookup()</code> hashes normalized 10-digit numbers into <code>phoneLookupHash</code> for cross-channel dedup (kiosk, widget, CSV) with zero plaintext queries or storage.</li>
+          <li><strong>Allowlist DTO Serialization:</strong> <code>serializeLeadSafe()</code> outputs only masked contacts (<code>+91-XXXXXX####</code>, <code>ar***@gmail.com</code>). Ciphertext and lookup hashes never enter React state or DevTools Network JSON.</li>
+          <li><strong>Inline PII Scrubber (<code>pii-scrubber.ts</code>):</strong> Deterministic regex engine strips <code>+91</code>/10-digit mobile numbers, emails, and 12-digit Aadhaar typed inside free-text chat across all 7 channels → <code>[REDACTED-PHONE]</code>, <code>[REDACTED-EMAIL]</code>, <code>[REDACTED-AADHAAR]</code>.</li>
+        </ul>
+      </article>
+
+      <!-- Layer 3 -->
+      <article class="card">
+        <div class="card-title">
+          <h2>Layer 3 — Anti-Exfiltration &amp; Analog Deterrence</h2>
+          <span class="card-tag">ForensicWatermark.tsx</span>
+        </div>
+        <ul>
+          <li><strong>Asymmetric Data Flow:</strong> Encrypted CSV Import (<code>POST /api/leads/import-csv</code>) is allowed for <code>TEAM_LEAD</code>/<code>MANAGER</code> (<code>≤100</code> rows, explicit consent required, server-encrypted, HMAC-deduped, 1 PII-free audit entry).</li>
+          <li><strong>Permanent Export Block &amp; Row Cap:</strong> <code>GET/POST /api/leads/export</code> returns <code>403 BLOCKED_EXPORT</code> across all roles. <code>GET /api/leads</code> hard-caps pagination at <code>≤25</code> rows and blocks <code>export=true</code> / <code>format=csv</code> / <code>limit&gt;25</code>.</li>
+          <li><strong>Copy / Cut / Print Telemetry:</strong> Client guards intercept clipboard, context menu, and <code>Ctrl/Cmd+P</code>, calling <code>POST /api/security/report-violation</code> → <code>BLOCKED_COPY_PRINT</code>. Auto-escalates to an anomaly alert at <code>≥3</code> attempts in 10 mins.</li>
+          <li><strong>Forensic Screen Watermark:</strong> Dynamic diagonal overlay stamps <code>User • Device • IP • Live Timestamp</code> across workspace views to deter phone-camera leakage.</li>
+        </ul>
+      </article>
+
+      <!-- Layer 4 -->
+      <article class="card">
+        <div class="card-title">
+          <h2>Layer 4 — Tamper-Evident Audit &amp; Detection</h2>
+          <span class="card-tag">src/lib/audit.ts</span>
+        </div>
+        <ul>
+          <li><strong>SHA-256 Hash-Chained Ledger:</strong> Every view, dispatch, stage change, export block, copy/print block, CSV import, perimeter failure, erasure, and breach report writes an append-only <code>AuditLog</code> inside a DB transaction chaining <code>sequenceNumber</code>, <code>prevHash</code>, and <code>recordHash</code>.</li>
+          <li><strong>Tamper-Evidence Check:</strong> Any edited, reordered, or deleted row invalidates all downstream hashes. Managers verify genesis-to-tip integrity in 1 click via <code>POST /api/governance/audit/verify</code> (<code>verifyAuditChain()</code>).</li>
+          <li><strong>1-Year Log Retention:</strong> Ledger schema and immutable append-only design align with DPDP Rule 6 mandatory 1-year security event log retention for breach forensics.</li>
+          <li><strong>Velocity Anomaly Detection:</strong> Rapid profile harvesting (<code>≥15 VIEW_PROFILE</code> events by one actor within a 5-min rolling window) automatically sets <code>anomalyFlag=true</code> for immediate manager review (pre-seeded on <code>vikram@vaultedu.in</code>).</li>
+        </ul>
+      </article>
+
+      <!-- Layer 5 (Full-Width Highlight Strip) -->
+      <article class="card card-wide" style="background:#f8fafc; border-color:#cbd5e1;">
+        <div class="card-title">
+          <h2>Layer 5 — Privacy-Safe AI Co-Pilot &amp; Regional Data Sovereignty</h2>
+          <span class="card-tag">src/lib/ai.ts • ap-south-1</span>
+        </div>
+        <p>
+          <strong>Zero-PII Gemini Integration:</strong> <code>gemini-3.5-flash-lite</code> (8s timeout, cached in Postgres <code>AiCache</code>, deterministic local fallback) never sees student names, guardians, phone numbers, emails, or Aadhaar. Local preprocessing replaces identity tokens with <code>[STUDENT]</code> / <code>[GUARDIAN]</code> and runs <code>scrubInlinePII()</code> before egress; the UI exposes a live <code>piiStrippedProof</code> preview.
+          <strong>Mumbai Residency:</strong> Database and production compute target <code>ap-south-1</code> (Mumbai, India) with TLS in transit and zero third-party BSP data resale.
+        </p>
+      </article>
+    </section>
+
+    <!-- Bottom DPDP Act 2027 Compliance & Verification Matrix -->
+    <section class="matrix-wrap">
+      <div class="matrix-head">
+        <h2>DPDP Act &amp; Rules (2027) Compliance &amp; Verification Matrix</h2>
+        <span>6 Automated Verification Suites Passing</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:20%;">Statutory Control</th>
+            <th style="width:49%;">VaultEdu CRM v2.1 Enforcement Mechanism</th>
+            <th style="width:31%;">Verified Test Proof / Endpoint</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="rule-badge">Rule 3 — Notice &amp; Consent</td>
+            <td>Itemized consent timestamp &amp; notice version (<code>DPDP-2027-v1.0</code>). Kiosk &amp; CSV rows without explicit consent are rejected (<code>skippedNoConsent</code>).</td>
+            <td><span class="proof-tag">POST /api/leads/import-csv</span> <span class="proof-tag">verify:sprint1</span></td>
+          </tr>
+          <tr>
+            <td class="rule-badge">Rule 6 — Security &amp; Logs</td>
+            <td>AES-256-GCM encryption, office IP/CIDR + <code>HttpOnly</code> device lock, 8s heartbeat, permanent export block, and SHA-256 chain (1-yr retention design).</td>
+            <td><span class="proof-tag">POST /api/governance/audit/verify</span> <span class="proof-tag">verify:upgrade-a</span></td>
+          </tr>
+          <tr>
+            <td class="rule-badge">Rule 7 — 72h Breach Notice</td>
+            <td>1-click statutory DPBI preliminary report (<code>DPBI-72H-YYYYMMDD-XXXXXX</code>) computing +72h deadline, flagged actors, blocked attempts &amp; chain status.</td>
+            <td><span class="proof-tag">POST /api/governance/dpdp/breach-report</span> <span class="proof-tag">verify:sprint4</span></td>
+          </tr>
+          <tr>
+            <td class="rule-badge">Rule 8 — Right to Erasure</td>
+            <td>Atomic wipe: <code>phoneEncrypted="ERASED_DPDP_RULE_8"</code>, masked tags set to <code>[ERASED]</code>, chat bodies purged, <code>AiCache</code> deleted; anonymized funnel kept.</td>
+            <td><span class="proof-tag">POST /api/governance/dpdp/erase/[leadId]</span> <span class="proof-tag">verify:sprint4</span></td>
+          </tr>
+          <tr>
+            <td class="rule-badge">Rule 10 — &lt;18 Minors</td>
+            <td>Leads aged <code>&lt;18</code> auto-lock remote outreach pending verifiable Guardian Consent AND permanently disable behavioral AI scoring (<code>SLA-ONLY</code>).</td>
+            <td><span class="proof-tag">src/lib/gateway.ts • ai.ts</span> <span class="proof-tag">verify:sprint3a</span></td>
+          </tr>
+          <tr>
+            <td class="rule-badge">Analog &amp; API Anti-Leak</td>
+            <td><code>copy</code>/<code>cut</code>/<code>print</code> guards log <code>BLOCKED_COPY_PRINT</code> (anomaly at <code>≥3/10m</code>); bulk export returns <code>403</code>; list APIs cap at <code>≤25</code> rows; live watermark active.</td>
+            <td><span class="proof-tag">GET /api/leads/export</span> <span class="proof-tag">verify:sprint2</span> <span class="proof-tag">verify:live</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Single-Page Footer -->
+    <footer class="footer">
+      <span><strong>VaultEdu CRM (v2.1)</strong> — TAWG Creatology EduCRM Case • All controls verified against live repo source</span>
+      <span>Standalone A4 Security Brief • Page 1 of 1 • Zero external CDN dependencies</span>
+    </footer>
+  </main>
+</body>
+</html>

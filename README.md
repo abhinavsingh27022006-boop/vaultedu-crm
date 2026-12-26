@@ -26,8 +26,8 @@
 | **Vector System Architecture Diagram** | [`docs/architecture.svg`](docs/architecture.svg) | Ready |
 | **Technical Architecture & Sequence Specs** | [`docs/architecture.md`](docs/architecture.md) | Ready |
 | **Synthetic Indian Higher-Ed Seed Script** | [`prisma/seed.ts`](prisma/seed.ts) | Ready |
-| **DPDP 2027 & Zero-Trust Security Note** | `docs/SECURITY_NOTE.md` | *Chunk 6C* |
-| **Unit Economics Line-Item CSV** | `docs/COST_PER_USER.csv` | *Chunk 6C* |
+| **DPDP 2027 & Zero-Trust Security Note** | [`docs/SECURITY_NOTE.md`](docs/SECURITY_NOTE.md) • [`docs/SECURITY_NOTE.html`](docs/SECURITY_NOTE.html) *(1-page A4 PDF)* | Ready |
+| **Unit Economics Line-Item Sheet & CSV** | [`docs/COST_PER_USER.csv`](docs/COST_PER_USER.csv) • [`docs/COST_PER_USER.md`](docs/COST_PER_USER.md) • [`docs/COST_PER_USER.html`](docs/COST_PER_USER.html) *(1-page A4 PDF)* | Ready |
 
 ---
 
