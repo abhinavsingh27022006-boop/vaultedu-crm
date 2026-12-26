@@ -14,6 +14,7 @@
     "verify:sprint2": "tsx scripts/verify-sprint2.ts",
     "verify:sprint3a": "tsx scripts/verify-sprint3a.ts",
     "verify:sprint4": "tsx scripts/verify-sprint4.ts",
+    "verify:upgrade-a": "tsx scripts/verify-upgrade-a.ts",
     "verify:live": "tsx scripts/verify-live.ts"
   },
   "prisma": {

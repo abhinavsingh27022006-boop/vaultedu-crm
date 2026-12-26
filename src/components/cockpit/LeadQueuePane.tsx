@@ -59,7 +59,7 @@ export function LeadQueuePane({
   ];
 
   return (
-    <aside className="w-full lg:w-[320px] xl:w-[340px] shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col lg:h-[calc(100vh-57px)]">
+    <aside className="w-full lg:w-[290px] xl:w-[320px] shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col lg:h-full min-h-0">
       {/* Queue Header */}
       <div className="p-3.5 border-b border-slate-200 space-y-2.5">
         <div className="flex items-center justify-between gap-2">

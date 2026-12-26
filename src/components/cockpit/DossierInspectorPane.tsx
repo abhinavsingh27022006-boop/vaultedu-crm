@@ -14,10 +14,12 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  ShieldCheck,
 } from "lucide-react";
 import {
   ALL_PIPELINE_STAGES,
   type AiAssistResponse,
+  type LastAuditEntry,
   type PipelineStage,
   type SafeLeadRow,
 } from "@/components/cockpit/types";
@@ -25,6 +27,7 @@ import {
 interface DossierInspectorPaneProps {
   lead: SafeLeadRow | null;
   auditLogged: boolean;
+  lastAuditEntry?: LastAuditEntry | null;
   antiExfiltrationHandlers: {
     onCopy: React.ClipboardEventHandler;
     onCut: React.ClipboardEventHandler;
@@ -32,6 +35,7 @@ interface DossierInspectorPaneProps {
   };
   onLeadUpdated: (updated: SafeLeadRow, summaryMsg: string) => void;
   onInsertDraft: (text: string) => void;
+  onOpenZeroTrustProof?: () => void;
   onError: (title: string, message: string) => void;
 }
 
@@ -48,9 +52,11 @@ function toDatetimeLocalValue(iso: string | null): string {
 export function DossierInspectorPane({
   lead,
   auditLogged,
+  lastAuditEntry,
   antiExfiltrationHandlers,
   onLeadUpdated,
   onInsertDraft,
+  onOpenZeroTrustProof,
   onError,
 }: DossierInspectorPaneProps) {
   const [stage, setStage] = useState<PipelineStage>("NEW_LEAD");
@@ -136,14 +142,34 @@ export function DossierInspectorPane({
   }
 
   return (
-    <aside className="w-full lg:w-[310px] xl:w-[330px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 overflow-y-auto lg:h-[calc(100vh-57px)] p-4 space-y-4">
-      {/* Audit Confirmation */}
-      {auditLogged && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">
-          <FileCheck2 className="w-4 h-4 shrink-0 text-emerald-600" />
-          <span>VIEW_PROFILE logged &amp; SHA-256 chained</span>
-        </div>
-      )}
+    <aside className="w-full lg:w-[290px] xl:w-[320px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 overflow-y-auto lg:h-full min-h-0 p-4 space-y-4">
+      {/* Audit Confirmation & Zero-Trust Proof Trigger */}
+      <div className="space-y-2">
+        {auditLogged && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <FileCheck2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span className="truncate">VIEW_PROFILE SHA-256 chained</span>
+            </span>
+            {lastAuditEntry && (
+              <span className="font-mono text-[10px] bg-white border border-emerald-200 px-1.5 py-0.5 rounded text-emerald-700 shrink-0">
+                #{lastAuditEntry.sequenceNumber}
+              </span>
+            )}
+          </div>
+        )}
+
+        {onOpenZeroTrustProof && (
+          <button
+            type="button"
+            onClick={onOpenZeroTrustProof}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-slate-950 hover:bg-emerald-950 px-3 py-2 text-xs font-semibold text-emerald-300 shadow-xs transition-colors cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            Zero-Trust Proof
+          </button>
+        )}
+      </div>
 
       {/* Masked Contact Dossier (Protected by Copy/Right-Click Guard) */}
       <div

@@ -68,6 +68,8 @@ enum AuditAction {
   ERASE_PII
   GENERATE_BREACH_REPORT
   AI_ASSIST
+  BLOCKED_COPY_PRINT
+  CSV_IMPORT
 }
 
 enum InstitutionMode {

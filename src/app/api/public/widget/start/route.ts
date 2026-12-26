@@ -82,6 +82,7 @@ export async function POST(req: Request) {
       direction: true,
       bodyRedacted: true,
       piiRedactedCount: true,
+      metadata: true,
       createdAt: true,
       actor: {
         select: { name: true, role: true },

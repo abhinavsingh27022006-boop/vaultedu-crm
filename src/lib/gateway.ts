@@ -76,6 +76,7 @@ export type SendOutboundResult =
         deliveryStatus: "DELIVERED";
         maskedTarget: string;
         piiRedactedCount: number;
+        webChatInviteSent: boolean;
       };
     }
   | GatewayErrorResult;
@@ -230,6 +231,13 @@ export async function sendOutboundViaGateway(params: {
     }
   }
 
+  const shouldPushVideoToWebChat =
+    params.channel === ChannelType.VIDEO &&
+    (extraMeta.pushInviteToWebChat === true ||
+      (await prisma.interaction.count({
+        where: { leadId: lead.id, channel: ChannelType.WEB_CHAT },
+      })) > 0);
+
   const [interaction, updatedLead] = await prisma.$transaction([
     prisma.interaction.create({
       data: {
@@ -256,6 +264,31 @@ export async function sendOutboundViaGateway(params: {
     }),
   ]);
 
+  let webChatInviteSent = false;
+  if (shouldPushVideoToWebChat) {
+    const videoRoomId = String(extraMeta.videoRoomId ?? "");
+    const joinUrl = String(extraMeta.joinUrl ?? "");
+    await prisma.interaction.create({
+      data: {
+        leadId: lead.id,
+        channel: ChannelType.WEB_CHAT,
+        direction: InteractionDirection.OUTBOUND,
+        bodyRedacted:
+          "Your admissions counsellor has started a live Video Counselling session. Click below to join securely (no Zoom/personal link required).",
+        piiRedactedCount: 0,
+        metadata: {
+          type: "VIDEO_HANDOFF",
+          videoRoomId,
+          joinUrl,
+          gatewayProvider: "VaultEdu-WebRTC-Jitsi",
+        } as Prisma.InputJsonObject,
+        actorId: params.actor.id,
+        createdAt: new Date(now.getTime() + 10),
+      },
+    });
+    webChatInviteSent = true;
+  }
+
   await writeAuditLog({
     action: AuditAction.SEND_COMMUNICATION,
     actorId: params.actor.id,
@@ -263,7 +296,9 @@ export async function sendOutboundViaGateway(params: {
     leadId: lead.id,
     ipAddress: params.clientIp,
     deviceId: params.deviceId ?? null,
-    details: `Dispatched ${params.channel} via ${adapter.provider} (${gatewayMessageId})`,
+    details: `Dispatched ${params.channel} via ${adapter.provider} (${gatewayMessageId})${
+      webChatInviteSent ? " + Web Chat Video Handoff Invite" : ""
+    }`,
   });
 
   return {
@@ -277,6 +312,7 @@ export async function sendOutboundViaGateway(params: {
       deliveryStatus: "DELIVERED",
       maskedTarget,
       piiRedactedCount: scrubbed.redactionCount,
+      webChatInviteSent,
     },
   };
 }

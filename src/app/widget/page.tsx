@@ -9,7 +9,10 @@ import {
   ShieldAlert,
   Loader2,
   RotateCcw,
+  Video,
+  ExternalLink,
 } from "lucide-react";
+import { VideoRoomModal } from "@/components/cockpit/VideoRoomModal";
 
 interface WidgetMessage {
   id: string;
@@ -17,6 +20,7 @@ interface WidgetMessage {
   direction: "INBOUND" | "OUTBOUND" | "SYSTEM";
   bodyRedacted: string;
   piiRedactedCount: number;
+  metadata?: Record<string, unknown> | null;
   createdAt: string;
   actor?: { name: string; role: string } | null;
 }
@@ -78,6 +82,11 @@ export default function PublicWidgetPage() {
   const [messages, setMessages] = useState<WidgetMessage[]>([]);
   const [replyText, setReplyText] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
+  const [videoModal, setVideoModal] = useState<{
+    open: boolean;
+    joinUrl: string;
+    roomId: string;
+  }>({ open: false, joinUrl: "", roomId: "" });
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -374,6 +383,77 @@ export default function PublicWidgetPage() {
 
                 {messages.map((msg) => {
                   const isStudent = msg.direction === "INBOUND";
+                  const meta = (msg.metadata ?? {}) as Record<string, unknown>;
+                  const isVideoHandoff =
+                    meta.type === "VIDEO_HANDOFF" &&
+                    typeof meta.joinUrl === "string" &&
+                    meta.joinUrl.length > 0;
+                  const joinUrl = isVideoHandoff ? String(meta.joinUrl) : "";
+                  const videoRoomId =
+                    typeof meta.videoRoomId === "string"
+                      ? meta.videoRoomId
+                      : "ephemeral-room";
+
+                  if (isVideoHandoff) {
+                    return (
+                      <div key={msg.id} className="flex justify-start">
+                        <div className="max-w-[88%] rounded-2xl border-2 border-rose-300 bg-gradient-to-br from-rose-50 via-white to-indigo-50 p-4 shadow-md space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 text-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                              <Video className="w-3 h-3" />
+                              Live Video Invite
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-500">
+                              {videoRoomId}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-slate-800 leading-relaxed font-medium">
+                            {msg.bodyRedacted}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVideoModal({
+                                  open: true,
+                                  joinUrl,
+                                  roomId: videoRoomId,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
+                            >
+                              <Video className="w-3.5 h-3.5" />
+                              Join Live Video Counselling Room ↗
+                            </button>
+
+                            <a
+                              href={joinUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-700"
+                            >
+                              Open in New Tab
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+
+                          <p className="text-[10px] text-slate-400">
+                            {msg.actor?.name ?? "Admissions Counsellor"} •{" "}
+                            {new Date(msg.createdAt).toLocaleTimeString(
+                              "en-IN",
+                              {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+
                   return (
                     <div
                       key={msg.id}
@@ -440,6 +520,14 @@ export default function PublicWidgetPage() {
           )}
         </div>
       </div>
+
+      <VideoRoomModal
+        open={videoModal.open}
+        studentName={sessionInfo?.fullName ?? "Student"}
+        joinUrl={videoModal.joinUrl}
+        roomId={videoModal.roomId}
+        onClose={() => setVideoModal({ open: false, joinUrl: "", roomId: "" })}
+      />
     </div>
   );
 }

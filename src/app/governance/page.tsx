@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
+  Ban,
   CheckCircle2,
   Copy,
+  FileSpreadsheet,
   FileWarning,
   IndianRupee,
   Laptop,
@@ -23,6 +25,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PerimeterBlockedScreen } from "@/components/PerimeterBlockedScreen";
+import { CsvImportModal } from "@/components/CsvImportModal";
+import { UnitEconomicsSimulator } from "@/components/UnitEconomicsSimulator";
 import { useToast } from "@/components/ToastProvider";
 import type {
   BlockedState,
@@ -181,6 +185,7 @@ export default function GovernancePage() {
   const [breachReport, setBreachReport] = useState<BreachReportPayload | null>(
     null
   );
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   const loadGovernance = useCallback(
     async (silent = false) => {
@@ -452,6 +457,17 @@ export default function GovernancePage() {
     }
   }
 
+  async function handleBlockedExportClick() {
+    const res = await fetch("/api/leads/export", { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    showToast({
+      tone: "error",
+      title: `HTTP ${res.status} ${data.code ?? "BLOCKED_EXPORT"}`,
+      description:
+        "Bulk export is permanently blocked & logged to SHA-256 Audit Ledger.",
+    });
+  }
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
@@ -523,7 +539,8 @@ export default function GovernancePage() {
       return (
         log.action === "BLOCKED_IP" ||
         log.action === "BLOCKED_DEVICE" ||
-        log.action === "BLOCKED_EXPORT"
+        log.action === "BLOCKED_EXPORT" ||
+        log.action === "BLOCKED_COPY_PRINT"
       );
     }
     return true;
@@ -544,19 +561,42 @@ export default function GovernancePage() {
       user={user}
       perimeter={perimeter}
       onSimulateHomeIp={() => loadGovernance(false)}
+      onPerimeterRevoked={setBlocked}
     >
       <main className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
         {/* Header + 4-Tab Bar */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              Manager &amp; DPDP 2027 Governance Console
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Zero-trust perimeter controls, cryptographic audit integrity, DPDP
-              Rule 7/8/10 workflows, and sovereign unit economics.
-            </p>
+          <div className="space-y-2">
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                Manager &amp; DPDP 2027 Governance Console
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Zero-trust perimeter controls, cryptographic audit integrity, DPDP
+                Rule 7/8/10 workflows, and sovereign unit economics.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setCsvImportOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white shadow-xs cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                Encrypted CSV Import
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleBlockedExportClick()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700 cursor-pointer"
+              >
+                <Ban className="w-3.5 h-3.5" />
+                Bulk Export (Blocked 403)
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap bg-slate-100 p-1 rounded-xl">
@@ -1044,9 +1084,11 @@ export default function GovernancePage() {
                               log.anomalyFlag ||
                               log.action.startsWith("BLOCKED")
                                 ? "bg-rose-100 text-rose-800"
-                                : log.action === "ERASE_PII"
-                                  ? "bg-amber-100 text-amber-900"
-                                  : "bg-slate-100 text-slate-700"
+                                : log.action === "CSV_IMPORT"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : log.action === "ERASE_PII"
+                                    ? "bg-amber-100 text-amber-900"
+                                    : "bg-slate-100 text-slate-700"
                             }`}
                           >
                             {log.action}
@@ -1274,149 +1316,7 @@ export default function GovernancePage() {
 
         {/* TAB 4: SOVEREIGN UNIT ECONOMICS */}
         {tab === "economics" && (
-          <div className="space-y-6">
-            <div className="grid lg:grid-cols-2 gap-6">
-              {/* 200-Counsellor EdTech Floor */}
-              <div
-                className={`rounded-2xl border-2 p-6 space-y-4 bg-white shadow-xs ${
-                  isEdtech200 ? "border-indigo-600" : "border-slate-200"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-bold text-slate-900">
-                    200-Counsellor EdTech Floor
-                  </h2>
-                  {isEdtech200 && (
-                    <span className="rounded-full bg-indigo-100 text-indigo-800 px-2.5 py-0.5 text-[10px] font-bold">
-                      ACTIVE MODE
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-                    <p className="text-[11px] font-semibold text-slate-500">
-                      Platform Only
-                    </p>
-                    <p className="text-2xl font-bold text-slate-900 mt-1">
-                      ₹58
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      / seat / month
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-                    <p className="text-[11px] font-semibold text-emerald-800">
-                      All-In Loaded
-                    </p>
-                    <p className="text-2xl font-bold text-emerald-900 mt-1">
-                      ₹218
-                    </p>
-                    <p className="text-[11px] text-emerald-700">
-                      / seat / month
-                    </p>
-                  </div>
-                </div>
-
-                <ul className="space-y-1.5 text-xs text-slate-700 pt-1 border-t border-slate-100">
-                  <li className="flex justify-between">
-                    <span>Direct India SIP Voice</span>
-                    <span className="font-mono font-semibold">₹95.00</span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span>Direct Meta WhatsApp Cloud</span>
-                    <span className="font-mono font-semibold">₹43.14</span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span>TRAI DLT SMS Gateway</span>
-                    <span className="font-mono font-semibold">₹8.50</span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span>AWS SES (Mumbai Region)</span>
-                    <span className="font-mono font-semibold">₹1.80</span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span>Gemini 3.5 Flash-Lite AI (Cached)</span>
-                    <span className="font-mono font-semibold">₹12.00</span>
-                  </li>
-                  <li className="flex justify-between text-emerald-700 font-semibold">
-                    <span>Web Chat, Ephemeral Video &amp; Walk-In</span>
-                    <span className="font-mono">₹0.00</span>
-                  </li>
-                </ul>
-              </div>
-
-              {/* 50-Counsellor University Cell */}
-              <div
-                className={`rounded-2xl border-2 p-6 space-y-4 bg-white shadow-xs ${
-                  !isEdtech200 ? "border-indigo-600" : "border-slate-200"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-bold text-slate-900">
-                    50-Counsellor University Cell
-                  </h2>
-                  {!isEdtech200 && (
-                    <span className="rounded-full bg-indigo-100 text-indigo-800 px-2.5 py-0.5 text-[10px] font-bold">
-                      ACTIVE MODE
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-                    <p className="text-[11px] font-semibold text-slate-500">
-                      Platform Only
-                    </p>
-                    <p className="text-2xl font-bold text-slate-900 mt-1">
-                      ₹124
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      / seat / month
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-                    <p className="text-[11px] font-semibold text-emerald-800">
-                      All-In Loaded
-                    </p>
-                    <p className="text-2xl font-bold text-emerald-900 mt-1">
-                      ₹284
-                    </p>
-                    <p className="text-[11px] text-emerald-700">
-                      / seat / month
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed pt-1 border-t border-slate-100">
-                  Optimized for dedicated single-campus admission cells with
-                  isolated Indian Postgres residency, zero middleman CPaaS
-                  markups, and full DPDP Act 2027 compliance built into core
-                  platform pricing.
-                </p>
-              </div>
-            </div>
-
-            {/* Legacy Benchmark Banner */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-950 text-white p-6 flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                  Legacy Enterprise CRM + CPaaS Benchmark
-                </p>
-                <p className="text-lg font-bold">
-                  ₹2,200 – ₹3,800 / seat / month → VaultEdu saves ~90%
-                </p>
-                <p className="text-xs text-slate-300">
-                  Eliminates layered SaaS per-seat licenses, Twilio/Gupshup
-                  markups, and paid third-party video add-ons while keeping
-                  zero raw PII in browser RAM.
-                </p>
-              </div>
-              <span className="rounded-xl bg-emerald-500/20 border border-emerald-400/40 px-4 py-2 text-sm font-bold text-emerald-300 font-mono">
-                ~90% Sovereign Cost Reduction
-              </span>
-            </div>
-          </div>
+          <UnitEconomicsSimulator defaultSeats={isEdtech200 ? 200 : 50} />
         )}
       </main>
 
@@ -1580,6 +1480,19 @@ export default function GovernancePage() {
           </div>
         </div>
       )}
+
+      <CsvImportModal
+        open={csvImportOpen}
+        onClose={() => setCsvImportOpen(false)}
+        onImported={(summary) => {
+          showToast({
+            tone: "success",
+            title: `Imported ${summary.created} Encrypted Lead(s)`,
+            description: `${summary.deduplicated} deduplicated • ${summary.minorsLocked} minor(s) locked • ${summary.skippedNoConsent} rejected (no consent).`,
+          });
+          void loadGovernance(true);
+        }}
+      />
     </AppShell>
   );
 }

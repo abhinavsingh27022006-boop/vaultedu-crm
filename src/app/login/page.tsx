@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
@@ -171,7 +172,13 @@ export default function LoginPage() {
 
         <div className="text-xs text-slate-500 flex items-center justify-between border-t border-slate-800/80 pt-5">
           <span>DPDP Notice Version: DPDP-2027-v1.0</span>
-          <span>Cryptographic Audit Ledger: SHA-256 Chained</span>
+          <Link
+            href="/economics"
+            className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 font-semibold transition-colors"
+          >
+            ₹/Seat Economics
+            <ArrowRight className="w-3 h-3" />
+          </Link>
         </div>
       </div>
 
@@ -295,6 +302,16 @@ export default function LoginPage() {
                   </div>
                 </button>
               ))}
+            </div>
+
+            <div className="pt-2 text-center">
+              <Link
+                href="/economics"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 transition-colors"
+              >
+                Inspect Sovereign Unit Economics (₹/Seat Simulator)
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
           </div>
         </div>

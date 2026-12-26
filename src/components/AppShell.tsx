@@ -1,8 +1,8 @@
 "use client";
 
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode } from "react";
 import {
   ShieldCheck,
   WifiOff,
@@ -15,13 +15,19 @@ import {
   FileKey2,
 } from "lucide-react";
 import { ForensicWatermark } from "@/components/ForensicWatermark";
+import { PerimeterBlockedScreen } from "@/components/PerimeterBlockedScreen";
 import { useToast } from "@/components/ToastProvider";
-import type { PerimeterInfo, SafeUser } from "@/components/cockpit/types";
+import type {
+  BlockedState,
+  PerimeterInfo,
+  SafeUser,
+} from "@/components/cockpit/types";
 
 interface AppShellProps {
   user: SafeUser;
   perimeter: PerimeterInfo;
   onSimulateHomeIp: () => Promise<void> | void;
+  onPerimeterRevoked?: (payload: BlockedState) => void;
   children: ReactNode;
 }
 
@@ -29,11 +35,64 @@ export function AppShell({
   user,
   perimeter,
   onSimulateHomeIp,
+  onPerimeterRevoked,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { showToast } = useToast();
+  const [revokedState, setRevokedState] = useState<BlockedState | null>(null);
+
+  // 8-second Kill-Switch Heartbeat (pauses when tab is hidden; ZERO audit logs on 200 OK)
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+
+    const pingHeartbeat = async () => {
+      if (!active || inFlight) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      inFlight = true;
+      try {
+        const res = await fetch("/api/security/heartbeat", {
+          cache: "no-store",
+        });
+        if (!active) return;
+        if (res.status === 403) {
+          const data = await res.json().catch(() => null);
+          if (
+            data &&
+            (data.code === "BLOCKED_DEVICE" || data.code === "BLOCKED_IP")
+          ) {
+            const payload: BlockedState = {
+              code: data.code,
+              detectedIp: data.detectedIp ?? perimeter.detectedIp,
+              deviceStatus: data.deviceStatus,
+              isSimulatedHomeIp: data.isSimulatedHomeIp,
+              message: data.message,
+            };
+            if (onPerimeterRevoked) {
+              onPerimeterRevoked(payload);
+            } else {
+              setRevokedState(payload);
+            }
+          }
+        }
+      } catch {
+        // Ignore transient network hiccups; next 8s tick will re-verify
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = setInterval(() => {
+      void pingHeartbeat();
+    }, 8000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [onPerimeterRevoked, perimeter.detectedIp]);
 
   async function handleTestBlockedExport() {
     try {
@@ -67,6 +126,23 @@ export function AppShell({
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
+  }
+
+  if (revokedState) {
+    return (
+      <PerimeterBlockedScreen
+        code={revokedState.code}
+        detectedIp={revokedState.detectedIp}
+        deviceStatus={revokedState.deviceStatus}
+        isSimulatedHomeIp={revokedState.isSimulatedHomeIp}
+        message={revokedState.message}
+        onResolved={() => {
+          setRevokedState(null);
+          void onSimulateHomeIp();
+        }}
+        onLogout={() => void handleLogout()}
+      />
+    );
   }
 
   const navItems = [
@@ -149,6 +225,15 @@ export function AppShell({
               Walk-In Kiosk
               <ExternalLink className="w-3 h-3" />
             </Link>
+
+            <Link
+              href="/economics"
+              target="_blank"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-emerald-300 hover:bg-slate-800 transition-colors"
+            >
+              ₹/Seat Economics
+              <ExternalLink className="w-3 h-3" />
+            </Link>
           </nav>
 
           {/* Right: Security Telemetry Pills & Actions */}
@@ -169,6 +254,13 @@ export function AppShell({
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-0.5 text-emerald-300">
                 <FileKey2 className="w-3 h-3" />
                 SHA-256 Audit
+              </span>
+              <span
+                title="Active 8-second session kill-switch heartbeat"
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-0.5 text-emerald-300 font-mono"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                8s Guard
               </span>
             </div>
 

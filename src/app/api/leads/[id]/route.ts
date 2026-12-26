@@ -72,7 +72,7 @@ export async function GET(
     );
   }
 
-  await writeAuditLog({
+  const auditEntry = await writeAuditLog({
     action: AuditAction.VIEW_PROFILE,
     actorId: gate.user.id,
     actorEmail: gate.user.email,
@@ -87,6 +87,12 @@ export async function GET(
     assignedTo: lead.assignedTo,
     interactions: lead.interactions,
     auditLogged: true,
+    lastAuditEntry: {
+      sequenceNumber: auditEntry.sequenceNumber,
+      recordHash: auditEntry.recordHash,
+      action: auditEntry.action,
+      createdAt: auditEntry.createdAt.toISOString(),
+    },
   });
 }
 

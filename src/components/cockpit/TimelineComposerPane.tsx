@@ -43,7 +43,8 @@ interface TimelineComposerPaneProps {
   onOutboundSent: (
     interaction: InteractionItem,
     updatedLead: SafeLeadRow,
-    gatewayProvider: string
+    gatewayProvider: string,
+    webChatInviteSent?: boolean
   ) => void;
   onError: (title: string, message: string) => void;
 }
@@ -89,17 +90,32 @@ const CHANNEL_STYLE_MAP: Record<
   },
 };
 
-const WHATSAPP_TEMPLATES = [
+const WHATSAPP_TEMPLATES: Array<{
+  label: string;
+  category: "UTILITY" | "MARKETING";
+  costInr: number;
+  tag: string;
+  text: string;
+}> = [
   {
-    label: "Fee Structure (Utility)",
+    label: "Fee Structure",
+    category: "UTILITY",
+    costInr: 0.115,
+    tag: "Utility • ₹0.115",
     text: "Hi! Sharing the VaultEdu 2027 Fee & Merit Scholarship slab details for your program. Let us know if you would like an education loan walkthrough.",
   },
   {
     label: "Campus Visit Slot",
+    category: "UTILITY",
+    costInr: 0.115,
+    tag: "Utility • ₹0.115",
     text: "Your 1-on-1 campus tour & faculty counselling slot is available this Saturday at 11:00 AM. Reply YES to confirm your visitor pass.",
   },
   {
     label: "Application Link",
+    category: "MARKETING",
+    costInr: 0.8631,
+    tag: "Marketing • ₹0.8631",
     text: "Your priority admissions application link is active. Complete Step 1 before Friday to lock your early-bird scholarship review.",
   },
 ];
@@ -180,6 +196,12 @@ export function TimelineComposerPane({
   );
   const [dltTemplateId, setDltTemplateId] = useState(SMS_DLT_TEMPLATES[0].id);
   const [walkInDesk, setWalkInDesk] = useState("Main Lobby");
+  const [pushInviteToWebChat, setPushInviteToWebChat] = useState(true);
+  const [selectedWaMeta, setSelectedWaMeta] = useState<{
+    category: "SERVICE" | "UTILITY" | "MARKETING";
+    costInr: number;
+  } | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [sending, setSending] = useState(false);
 
   // Softphone state
@@ -189,6 +211,13 @@ export function TimelineComposerPane({
   const [callDisposition, setCallDisposition] = useState(CALL_DISPOSITIONS[0]);
 
   const feedBottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const tick = setInterval(() => {
+      setNowTick(Date.now());
+    }, 60_000);
+    return () => clearInterval(tick);
+  }, []);
 
   useEffect(() => {
     if (!callActive) return;
@@ -202,12 +231,36 @@ export function TimelineComposerPane({
     feedBottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [interactions.length, lead?.id]);
 
-  // Reset call timer if lead changes
+  // Reset call timer and template selection if lead changes
   useEffect(() => {
     setCallActive(false);
     setCallSeconds(0);
     setCallMuted(false);
+    setSelectedWaMeta(null);
+    setPushInviteToWebChat(true);
   }, [lead?.id]);
+
+  const waWindowState = useMemo(() => {
+    let latestInboundMs = 0;
+    for (const item of interactions) {
+      if (item.channel === "WHATSAPP" && item.direction === "INBOUND") {
+        const ts = new Date(item.createdAt).getTime();
+        if (Number.isFinite(ts) && ts > latestInboundMs) {
+          latestInboundMs = ts;
+        }
+      }
+    }
+    if (!latestInboundMs) {
+      return { isOpen: false, hoursLeft: 0, minsLeft: 0 };
+    }
+    const remainingMs = latestInboundMs + 24 * 60 * 60 * 1000 - nowTick;
+    if (remainingMs <= 0) {
+      return { isOpen: false, hoursLeft: 0, minsLeft: 0 };
+    }
+    const hoursLeft = Math.floor(remainingMs / 3_600_000);
+    const minsLeft = Math.floor((remainingMs % 3_600_000) / 60_000);
+    return { isOpen: true, hoursLeft, minsLeft };
+  }, [interactions, nowTick]);
 
   // Apply 1-click AI draft inserted from DossierInspectorPane
   useEffect(() => {
@@ -276,9 +329,11 @@ export function TimelineComposerPane({
       onOutboundSent(
         data.interaction,
         data.lead,
-        data.gatewayReceipt?.provider ?? "VaultEdu-Gateway"
+        data.gatewayReceipt?.provider ?? "VaultEdu-Gateway",
+        Boolean(data.gatewayReceipt?.webChatInviteSent)
       );
       setComposerBody("");
+      setSelectedWaMeta(null);
       setSending(false);
 
       if (channel === "VIDEO") {
@@ -303,7 +358,7 @@ export function TimelineComposerPane({
       const agenda =
         composerBody.trim() ||
         `Live 1-on-1 video counselling session for ${lead?.programInterest}.`;
-      void dispatchGateway("VIDEO", agenda);
+      void dispatchGateway("VIDEO", agenda, { pushInviteToWebChat });
       return;
     }
 
@@ -329,13 +384,21 @@ export function TimelineComposerPane({
       void dispatchGateway("SMS", composerBody, { dltTemplateId });
     } else if (activeChannel === "WALK_IN") {
       void dispatchGateway("WALK_IN", composerBody, { kioskDesk: walkInDesk });
+    } else if (activeChannel === "WHATSAPP") {
+      const defaultCategory = waWindowState.isOpen ? "SERVICE" : "UTILITY";
+      const whatsappCategory = selectedWaMeta?.category ?? defaultCategory;
+      const estimatedCostInr = selectedWaMeta?.costInr ?? 0.115;
+      void dispatchGateway("WHATSAPP", composerBody, {
+        whatsappCategory,
+        estimatedCostInr,
+      });
     } else {
       void dispatchGateway(activeChannel, composerBody);
     }
   }
 
   return (
-    <section className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC] lg:h-[calc(100vh-57px)]">
+    <section className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC] lg:h-full min-h-0">
       {/* Sticky Timeline Header */}
       <div className="bg-white border-b border-slate-200 px-4 py-3 space-y-2.5 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -501,6 +564,20 @@ export function TimelineComposerPane({
                         Desk: {meta.kioskDesk}
                       </span>
                     )}
+                    {typeof meta.whatsappCategory === "string" && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded border font-mono font-semibold ${
+                          meta.whatsappCategory === "MARKETING"
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        }`}
+                      >
+                        {meta.whatsappCategory}
+                        {typeof meta.estimatedCostInr === "number"
+                          ? ` • ₹${meta.estimatedCostInr}`
+                          : ""}
+                      </span>
+                    )}
                     {typeof meta.gatewayProvider === "string" && (
                       <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
                         via {meta.gatewayProvider}
@@ -656,17 +733,59 @@ export function TimelineComposerPane({
 
             {activeChannel === "WHATSAPP" && (
               <div className="space-y-2">
+                {waWindowState.isOpen ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-900 space-y-0.5">
+                    <p className="font-semibold">
+                      24h Service Window Open ({waWindowState.hoursLeft}h{" "}
+                      {waWindowState.minsLeft}m left) • ₹0.115/msg (1st 1,000/mo
+                      free) vs ₹0.8631 Marketing — Saving ₹0.75/msg
+                    </p>
+                    <p className="text-[10px] text-emerald-700">
+                      Tip: Combine details into 1 message (Meta Oct 2026
+                      per-message billing)
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 font-semibold">
+                    24h Window Closed • Auto-routing via ₹0.115 Utility Template
+                    (Direct Meta API • ₹0 BSP Markup — Saving ₹0.75/msg vs
+                    Marketing)
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-1.5">
-                  {WHATSAPP_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.label}
-                      type="button"
-                      onClick={() => setComposerBody(tpl.text)}
-                      className="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[11px] font-semibold text-emerald-800 cursor-pointer"
-                    >
-                      + {tpl.label}
-                    </button>
-                  ))}
+                  {WHATSAPP_TEMPLATES.map((tpl) => {
+                    const isMarketing = tpl.category === "MARKETING";
+                    return (
+                      <button
+                        key={tpl.label}
+                        type="button"
+                        onClick={() => {
+                          setComposerBody(tpl.text);
+                          setSelectedWaMeta({
+                            category: tpl.category,
+                            costInr: tpl.costInr,
+                          });
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer ${
+                          isMarketing
+                            ? "bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900"
+                            : "bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800"
+                        }`}
+                      >
+                        <span>+ {tpl.label}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-mono ${
+                            isMarketing
+                              ? "bg-amber-200/70 text-amber-950"
+                              : "bg-emerald-200/70 text-emerald-950"
+                          }`}
+                        >
+                          {tpl.tag}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="flex gap-2">
                   <textarea
@@ -785,26 +904,38 @@ export function TimelineComposerPane({
             )}
 
             {activeChannel === "VIDEO" && (
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={composerBody}
-                  onChange={(e) => setComposerBody(e.target.value)}
-                  placeholder="Optional counselling agenda (auto-creates ephemeral Jitsi room)..."
-                  className="flex-1 min-w-[200px] rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={composerDisabled}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-                >
-                  {sending ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Video className="w-3.5 h-3.5" />
-                  )}
-                  Start Ephemeral Video Counselling
-                </button>
+              <div className="space-y-2">
+                <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pushInviteToWebChat}
+                    onChange={(e) => setPushInviteToWebChat(e.target.checked)}
+                    className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                  />
+                  Also push live Video Invite card to Student Web Chat
+                </label>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={composerBody}
+                    onChange={(e) => setComposerBody(e.target.value)}
+                    placeholder="Optional counselling agenda (auto-creates ephemeral Jitsi room)..."
+                    className="flex-1 min-w-[200px] rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={composerDisabled}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                  >
+                    {sending ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Video className="w-3.5 h-3.5" />
+                    )}
+                    Start Ephemeral Video Counselling
+                  </button>
+                </div>
               </div>
             )}
 

@@ -351,6 +351,70 @@ async function run() {
     }
   }
 
+  // 9. GET /economics (Public Interactive Economics Route)
+  try {
+    const res = await fetch(`${baseUrl}/economics`, {
+      method: "GET",
+      redirect: "manual",
+    });
+    const html = await res.text();
+    const hasExpectedText =
+      html.includes("VaultEdu") ||
+      html.includes("Economics") ||
+      html.includes("Seat");
+    const ok = res.status === 200 && hasExpectedText;
+    record(
+      "9. GET /economics (public route)",
+      ok,
+      `status=${res.status}, hasExpectedText=${hasExpectedText}`
+    );
+  } catch (err) {
+    record(
+      "9. GET /economics (public route)",
+      false,
+      err instanceof Error ? err.message : "Network error"
+    );
+  }
+
+  // 10. GET /api/security/heartbeat (Active 8s Kill-Switch Over HTTPS)
+  try {
+    const okRes = await fetch(`${baseUrl}/api/security/heartbeat`, {
+      method: "GET",
+      headers: {
+        Cookie: jar.toHeader(),
+        Accept: "application/json",
+      },
+    });
+    const okBody = (await okRes.json()) as Record<string, unknown>;
+
+    const blockedRes = await fetch(`${baseUrl}/api/security/heartbeat`, {
+      method: "GET",
+      headers: {
+        Cookie: jar.toHeader(),
+        Accept: "application/json",
+        "x-simulate-home-ip": "true",
+      },
+    });
+    const blockedBody = (await blockedRes.json()) as Record<string, unknown>;
+
+    const ok =
+      okRes.status === 200 &&
+      okBody.status === "active" &&
+      blockedRes.status === 403 &&
+      blockedBody.code === "BLOCKED_IP";
+    record(
+      "10. GET /api/security/heartbeat (8s kill-switch)",
+      ok,
+      `activeStatus=${okRes.status} (${String(okBody.status)}), homeIpStatus=${blockedRes.status} (${String(blockedBody.code)})`
+    );
+  } catch (err) {
+    record(
+      "10. GET /api/security/heartbeat (8s kill-switch)",
+      false,
+      err instanceof Error ? err.message : "Network error"
+    );
+  }
+
   const passedCount = results.filter((r) => r.passed).length;
   console.log(`\nSummary: ${passedCount}/${results.length} checks passed.`);
   process.exit(passedCount === results.length ? 0 : 1);

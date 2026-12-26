@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ClipboardEvent, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type MouseEvent,
+} from "react";
 
 interface ForensicWatermarkProps {
   userName: string;
@@ -52,23 +59,93 @@ export function ForensicWatermark({
   );
 }
 
+type ExfiltrationViolationType =
+  | "COPY_ATTEMPT"
+  | "CUT_ATTEMPT"
+  | "PRINT_ATTEMPT"
+  | "CONTEXT_MENU";
+
+interface AntiExfiltrationOptions {
+  leadId?: string;
+  onAuditLogged?: (seq: number) => void;
+}
+
 /**
  * Intercepts Ctrl+P / Cmd+P globally and provides copy/cut/context-menu
  * deterrence handlers for read-only Student Dossier and Timeline containers.
+ * Debounces telemetry calls to POST /api/security/report-violation (max 1 / 2s).
  */
 export function useAntiExfiltrationGuard(
-  onBlockedAction: (msg: string) => void
+  onBlockedAction: (msg: string) => void,
+  options?: AntiExfiltrationOptions
 ) {
+  const lastReportAtRef = useRef<number>(0);
+  const leadIdRef = useRef<string | undefined>(options?.leadId);
+  const onAuditLoggedRef = useRef<((seq: number) => void) | undefined>(
+    options?.onAuditLogged
+  );
+
+  useEffect(() => {
+    leadIdRef.current = options?.leadId;
+    onAuditLoggedRef.current = options?.onAuditLogged;
+  }, [options?.leadId, options?.onAuditLogged]);
+
+  const reportViolation = useCallback(
+    (violationType: ExfiltrationViolationType, fallbackMsg: string) => {
+      const now = Date.now();
+      if (now - lastReportAtRef.current < 2000) {
+        onBlockedAction(
+          "Blocked under Zero-Trust Policy (recently logged to SHA-256 Audit Ledger)."
+        );
+        return;
+      }
+      lastReportAtRef.current = now;
+
+      void (async () => {
+        try {
+          const res = await fetch("/api/security/report-violation", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              violationType,
+              ...(leadIdRef.current ? { leadId: leadIdRef.current } : {}),
+            }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              sequenceNumber?: number;
+              anomalyTriggered?: boolean;
+            };
+            if (typeof data.sequenceNumber === "number") {
+              onAuditLoggedRef.current?.(data.sequenceNumber);
+              onBlockedAction(
+                `Blocked & logged to SHA-256 Audit Ledger (Seq #${data.sequenceNumber})`
+              );
+              return;
+            }
+          }
+        } catch {
+          // Fall through to fallback toast if telemetry request fails
+        }
+        onBlockedAction(fallbackMsg);
+      })();
+    },
+    [onBlockedAction]
+  );
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        onBlockedAction("Printing is blocked under VaultEdu Zero-Trust Policy.");
+        reportViolation(
+          "PRINT_ATTEMPT",
+          "Printing is blocked under VaultEdu Zero-Trust Policy."
+        );
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onBlockedAction]);
+  }, [reportViolation]);
 
   function isEditableTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
@@ -80,21 +157,24 @@ export function useAntiExfiltrationGuard(
     onCopy: (e: ClipboardEvent) => {
       if (isEditableTarget(e.target)) return;
       e.preventDefault();
-      onBlockedAction(
+      reportViolation(
+        "COPY_ATTEMPT",
         "Copying protected student dossier content is blocked under Zero-Trust Policy."
       );
     },
     onCut: (e: ClipboardEvent) => {
       if (isEditableTarget(e.target)) return;
       e.preventDefault();
-      onBlockedAction(
+      reportViolation(
+        "CUT_ATTEMPT",
         "Cutting protected student dossier content is blocked under Zero-Trust Policy."
       );
     },
     onContextMenu: (e: MouseEvent) => {
       if (isEditableTarget(e.target)) return;
       e.preventDefault();
-      onBlockedAction(
+      reportViolation(
+        "CONTEXT_MENU",
         "Context menu is disabled on protected student dossier & timeline views."
       );
     },

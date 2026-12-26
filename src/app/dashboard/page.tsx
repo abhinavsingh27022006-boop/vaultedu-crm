@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import {
+  Kanban,
+  LayoutGrid,
+  Loader2,
+  PhoneCall,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PerimeterBlockedScreen } from "@/components/PerimeterBlockedScreen";
 import { useAntiExfiltrationGuard } from "@/components/ForensicWatermark";
@@ -10,17 +15,24 @@ import { useToast } from "@/components/ToastProvider";
 import { LeadQueuePane } from "@/components/cockpit/LeadQueuePane";
 import { TimelineComposerPane } from "@/components/cockpit/TimelineComposerPane";
 import { DossierInspectorPane } from "@/components/cockpit/DossierInspectorPane";
+import { KanbanPipelineBoard } from "@/components/cockpit/KanbanPipelineBoard";
+import { PowerDialerModal } from "@/components/cockpit/PowerDialerModal";
 import { VideoRoomModal } from "@/components/cockpit/VideoRoomModal";
+import { ZeroTrustProofModal } from "@/components/cockpit/ZeroTrustProofModal";
 import { InboundSimulatorModal } from "@/components/cockpit/InboundSimulatorModal";
 import { QuickCaptureModal } from "@/components/cockpit/QuickCaptureModal";
 import type {
   BlockedState,
   InsertedDraftPayload,
   InteractionItem,
+  LastAuditEntry,
   PerimeterInfo,
+  PipelineStage,
   SafeLeadRow,
   SafeUser,
 } from "@/components/cockpit/types";
+
+type WorkspaceViewMode = "cockpit" | "kanban" | "dialer";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -38,6 +50,15 @@ export default function DashboardPage() {
   const [interactions, setInteractions] = useState<InteractionItem[]>([]);
   const [loadingDossier, setLoadingDossier] = useState(false);
   const [auditLogged, setAuditLogged] = useState(false);
+  const [lastAuditEntry, setLastAuditEntry] = useState<LastAuditEntry | null>(
+    null
+  );
+  const [rawLeadPayload, setRawLeadPayload] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
+  const [zeroTrustOpen, setZeroTrustOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<WorkspaceViewMode>("cockpit");
 
   const [inboundSimOpen, setInboundSimOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -62,7 +83,12 @@ export default function DashboardPage() {
     [showToast]
   );
 
-  const antiExfiltrationHandlers = useAntiExfiltrationGuard(handleBlockedAction);
+  const antiExfiltrationHandlers = useAntiExfiltrationGuard(
+    handleBlockedAction,
+    {
+      leadId: selectedLeadId ?? undefined,
+    }
+  );
 
   const loadDossier = useCallback(
     async (leadId: string) => {
@@ -97,6 +123,8 @@ export default function DashboardPage() {
           };
           const list: InteractionItem[] = data.interactions ?? [];
           setSelectedLead(fullLead);
+          setRawLeadPayload((data.lead ?? null) as Record<string, unknown> | null);
+          setLastAuditEntry((data.lastAuditEntry ?? null) as LastAuditEntry | null);
           setInteractions(list);
           setAuditLogged(Boolean(data.auditLogged));
           latestTimestampRef.current =
@@ -245,6 +273,68 @@ export default function DashboardPage() {
     return () => clearInterval(timer);
   }, [selectedLeadId, blocked]);
 
+  const handleKanbanStageMove = useCallback(
+    async (
+      leadId: string,
+      previousStage: PipelineStage,
+      nextStage: PipelineStage
+    ) => {
+      // Optimistic update
+      setLeads((prev) =>
+        prev.map((row) =>
+          row.id === leadId ? { ...row, stage: nextStage } : row
+        )
+      );
+      setSelectedLead((prev) =>
+        prev && prev.id === leadId ? { ...prev, stage: nextStage } : prev
+      );
+
+      try {
+        const res = await fetch(`/api/leads/${leadId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stage: nextStage }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.message ?? `HTTP ${res.status}`);
+        }
+        setLeads((prev) =>
+          prev.map((row) =>
+            row.id === leadId ? { ...row, ...data.lead } : row
+          )
+        );
+        setSelectedLead((prev) =>
+          prev && prev.id === leadId ? { ...prev, ...data.lead } : prev
+        );
+        showToast({
+          tone: "success",
+          title: `Stage Updated → ${nextStage}`,
+          description: "UPDATE_STAGE logged & SHA-256 chained.",
+        });
+      } catch (err) {
+        // Rollback on rejection
+        setLeads((prev) =>
+          prev.map((row) =>
+            row.id === leadId ? { ...row, stage: previousStage } : row
+          )
+        );
+        setSelectedLead((prev) =>
+          prev && prev.id === leadId ? { ...prev, stage: previousStage } : prev
+        );
+        showToast({
+          tone: "error",
+          title: "Stage Move Rejected",
+          description:
+            err instanceof Error
+              ? err.message
+              : "Rolled back to previous stage.",
+        });
+      }
+    },
+    [showToast]
+  );
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
@@ -285,88 +375,179 @@ export default function DashboardPage() {
       user={user}
       perimeter={perimeter}
       onSimulateHomeIp={() => loadWorkspace()}
+      onPerimeterRevoked={setBlocked}
     >
-      <div className="flex-1 flex flex-col lg:flex-row max-w-[1600px] w-full mx-auto">
-        <LeadQueuePane
-          leads={leads}
-          totalLeads={totalLeads}
-          selectedLeadId={selectedLeadId}
-          onSelectLead={(id) => void loadDossier(id)}
-          onOpenCapture={() => setCaptureOpen(true)}
-        />
+      <div className="flex-1 flex flex-col max-w-[1600px] w-full mx-auto lg:h-[calc(100vh-57px)] overflow-x-hidden">
+        {/* Workspace Mode Switcher Bar */}
+        <div className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("cockpit")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                viewMode === "cockpit"
+                  ? "bg-white text-indigo-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              Cockpit View
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("kanban")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                viewMode === "kanban"
+                  ? "bg-white text-indigo-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Kanban className="w-3.5 h-3.5" />
+              Kanban Pipeline
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("dialer")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                viewMode === "dialer"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-slate-600 hover:text-emerald-700"
+              }`}
+            >
+              <PhoneCall className="w-3.5 h-3.5" />
+              Power-Dialer Mode
+            </button>
+          </div>
 
-        <TimelineComposerPane
-          lead={selectedLead}
-          interactions={interactions}
-          loadingDossier={loadingDossier}
-          insertedDraft={insertedDraft}
-          antiExfiltrationHandlers={antiExfiltrationHandlers}
-          onOpenInboundSim={() => setInboundSimOpen(true)}
-          onOpenVideoRoom={(joinUrl, roomId) =>
-            setVideoModal({ open: true, joinUrl, roomId })
-          }
-          onOutboundSent={(newInteraction, updatedLead, provider) => {
-            setInteractions((prev) => {
-              if (prev.some((p) => p.id === newInteraction.id)) return prev;
-              latestTimestampRef.current = newInteraction.createdAt;
-              return [...prev, newInteraction];
-            });
-            setSelectedLead((prev) =>
-              prev ? { ...prev, ...updatedLead } : updatedLead
-            );
-            setLeads((prev) =>
-              prev.map((row) =>
-                row.id === updatedLead.id
-                  ? {
-                      ...row,
-                      ...updatedLead,
-                      interactionCount: (row.interactionCount ?? 0) + 1,
-                    }
-                  : row
-              )
-            );
-            showToast({
-              tone: "success",
-              title: `Dispatched via ${provider}`,
-              description: `Channel ${newInteraction.channel} logged & audited.`,
-            });
-          }}
-          onError={(title, message) =>
-            showToast({ tone: "error", title, description: message })
-          }
-        />
+          <span className="text-[11px] font-mono text-slate-500 hidden sm:inline">
+            Queue loaded: {leads.length} / {totalLeads} masked lead(s)
+          </span>
+        </div>
 
-        <DossierInspectorPane
-          lead={selectedLead}
-          auditLogged={auditLogged}
-          antiExfiltrationHandlers={antiExfiltrationHandlers}
-          onInsertDraft={(text) => {
-            setInsertedDraft({ nonce: Date.now(), text });
-            showToast({
-              tone: "info",
-              title: "Draft Inserted into Composer",
-              description: "Review and hit Send when ready.",
-            });
-          }}
-          onLeadUpdated={(updated, summaryMsg) => {
-            setSelectedLead((prev) =>
-              prev ? { ...prev, ...updated } : updated
-            );
-            setLeads((prev) =>
-              prev.map((row) =>
-                row.id === updated.id ? { ...row, ...updated } : row
-              )
-            );
-            showToast({
-              tone: "success",
-              title: "Dossier Updated",
-              description: summaryMsg,
-            });
-          }}
-          onError={(title, message) =>
-            showToast({ tone: "error", title, description: message })
-          }
-        />
+        {viewMode === "kanban" ? (
+          <KanbanPipelineBoard
+            leads={leads}
+            antiExfiltrationHandlers={antiExfiltrationHandlers}
+            onStageMoved={handleKanbanStageMove}
+            onOpenInCockpit={(id) => {
+              setViewMode("cockpit");
+              void loadDossier(id);
+            }}
+          />
+        ) : viewMode === "dialer" ? (
+          <PowerDialerModal
+            leads={leads}
+            antiExfiltrationHandlers={antiExfiltrationHandlers}
+            onExit={() => setViewMode("cockpit")}
+            onLeadUpdated={(updated) => {
+              setLeads((prev) =>
+                prev.map((row) =>
+                  row.id === updated.id ? { ...row, ...updated } : row
+                )
+              );
+              setSelectedLead((prev) =>
+                prev && prev.id === updated.id ? { ...prev, ...updated } : prev
+              );
+            }}
+            onToast={(tone, title, description) =>
+              showToast({ tone, title, description })
+            }
+          />
+        ) : (
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-x-hidden">
+            <LeadQueuePane
+              leads={leads}
+              totalLeads={totalLeads}
+              selectedLeadId={selectedLeadId}
+              onSelectLead={(id) => void loadDossier(id)}
+              onOpenCapture={() => setCaptureOpen(true)}
+            />
+
+            <TimelineComposerPane
+              lead={selectedLead}
+              interactions={interactions}
+              loadingDossier={loadingDossier}
+              insertedDraft={insertedDraft}
+              antiExfiltrationHandlers={antiExfiltrationHandlers}
+              onOpenInboundSim={() => setInboundSimOpen(true)}
+              onOpenVideoRoom={(joinUrl, roomId) =>
+                setVideoModal({ open: true, joinUrl, roomId })
+              }
+              onOutboundSent={(
+                newInteraction,
+                updatedLead,
+                provider,
+                webChatInviteSent
+              ) => {
+                setInteractions((prev) => {
+                  if (prev.some((p) => p.id === newInteraction.id)) return prev;
+                  latestTimestampRef.current = newInteraction.createdAt;
+                  return [...prev, newInteraction];
+                });
+                setSelectedLead((prev) =>
+                  prev ? { ...prev, ...updatedLead } : updatedLead
+                );
+                setLeads((prev) =>
+                  prev.map((row) =>
+                    row.id === updatedLead.id
+                      ? {
+                          ...row,
+                          ...updatedLead,
+                          interactionCount: (row.interactionCount ?? 0) + 1,
+                        }
+                      : row
+                  )
+                );
+                showToast({
+                  tone: "success",
+                  title: webChatInviteSent
+                    ? `Video Room Started + Invite Pushed to /widget`
+                    : `Dispatched via ${provider}`,
+                  description: webChatInviteSent
+                    ? "Live Video Counselling Invite Card landed inside the Student Web Chat."
+                    : `Channel ${newInteraction.channel} logged & audited.`,
+                });
+              }}
+              onError={(title, message) =>
+                showToast({ tone: "error", title, description: message })
+              }
+            />
+
+            <DossierInspectorPane
+              lead={selectedLead}
+              auditLogged={auditLogged}
+              lastAuditEntry={lastAuditEntry}
+              antiExfiltrationHandlers={antiExfiltrationHandlers}
+              onOpenZeroTrustProof={() => setZeroTrustOpen(true)}
+              onInsertDraft={(text) => {
+                setInsertedDraft({ nonce: Date.now(), text });
+                showToast({
+                  tone: "info",
+                  title: "Draft Inserted into Composer",
+                  description: "Review and hit Send when ready.",
+                });
+              }}
+              onLeadUpdated={(updated, summaryMsg) => {
+                setSelectedLead((prev) =>
+                  prev ? { ...prev, ...updated } : updated
+                );
+                setLeads((prev) =>
+                  prev.map((row) =>
+                    row.id === updated.id ? { ...row, ...updated } : row
+                  )
+                );
+                showToast({
+                  tone: "success",
+                  title: "Dossier Updated",
+                  description: summaryMsg,
+                });
+              }}
+              onError={(title, message) =>
+                showToast({ tone: "error", title, description: message })
+              }
+            />
+          </div>
+        )}
       </div>
 
       {selectedLead && (
@@ -409,6 +590,15 @@ export default function DashboardPage() {
         joinUrl={videoModal.joinUrl}
         roomId={videoModal.roomId}
         onClose={() => setVideoModal({ open: false, joinUrl: "", roomId: "" })}
+      />
+
+      <ZeroTrustProofModal
+        open={zeroTrustOpen}
+        leadName={selectedLead?.fullName ?? "Student"}
+        rawLeadPayload={rawLeadPayload}
+        lastAuditEntry={lastAuditEntry}
+        perimeter={perimeter}
+        onClose={() => setZeroTrustOpen(false)}
       />
     </AppShell>
   );

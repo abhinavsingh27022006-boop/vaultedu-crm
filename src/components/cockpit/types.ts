@@ -148,3 +148,10 @@ export interface InsertedDraftPayload {
   nonce: number;
   text: string;
 }
+
+export interface LastAuditEntry {
+  sequenceNumber: number;
+  recordHash: string;
+  action: string;
+  createdAt: string;
+}

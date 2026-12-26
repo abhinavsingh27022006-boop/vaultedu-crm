@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
+  Ban,
   BarChart3,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
   Loader2,
   RefreshCw,
   ShieldAlert,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PerimeterBlockedScreen } from "@/components/PerimeterBlockedScreen";
+import { CsvImportModal } from "@/components/CsvImportModal";
 import { useAntiExfiltrationGuard } from "@/components/ForensicWatermark";
 import { useToast } from "@/components/ToastProvider";
 import type {
@@ -137,6 +140,7 @@ export default function TeamPage() {
   const [roleRestricted, setRoleRestricted] = useState(false);
   const [overview, setOverview] = useState<TeamOverviewPayload | null>(null);
   const [reassigningId, setReassigningId] = useState<string | null>(null);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   const handleBlockedCopy = useCallback(
     (msg: string) => {
@@ -266,6 +270,17 @@ export default function TeamPage() {
     }
   }
 
+  async function handleBlockedExportClick() {
+    const res = await fetch("/api/leads/export", { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    showToast({
+      tone: "error",
+      title: `HTTP ${res.status} ${data.code ?? "BLOCKED_EXPORT"}`,
+      description:
+        "Bulk export is permanently blocked & logged to SHA-256 Audit Ledger.",
+    });
+  }
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
@@ -365,6 +380,7 @@ export default function TeamPage() {
       user={user}
       perimeter={perimeter}
       onSimulateHomeIp={() => loadData(false)}
+      onPerimeterRevoked={setBlocked}
     >
       <main className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* Page Header */}
@@ -380,17 +396,37 @@ export default function TeamPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => void loadData(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
-            />
-            Refresh Live Metrics
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setCsvImportOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white shadow-xs cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Encrypted CSV Import
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleBlockedExportClick()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700 cursor-pointer"
+            >
+              <Ban className="w-3.5 h-3.5" />
+              Bulk Export (Blocked 403)
+            </button>
+
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => void loadData(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              Refresh Live Metrics
+            </button>
+          </div>
         </div>
 
         {/* Top KPI Strip */}
@@ -791,6 +827,19 @@ export default function TeamPage() {
           </div>
         </section>
       </main>
+
+      <CsvImportModal
+        open={csvImportOpen}
+        onClose={() => setCsvImportOpen(false)}
+        onImported={(summary) => {
+          showToast({
+            tone: "success",
+            title: `Imported ${summary.created} Encrypted Lead(s)`,
+            description: `${summary.deduplicated} deduplicated • ${summary.minorsLocked} minor(s) locked • ${summary.skippedNoConsent} rejected (no consent).`,
+          });
+          void loadData(true);
+        }}
+      />
     </AppShell>
   );
 }
