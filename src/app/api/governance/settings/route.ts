@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { InstitutionMode, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { enforcePerimeter, perimeterErrorResponse } from "@/lib/perimeter";
+import {
+  enforcePerimeter,
+  invalidateOrgSettingCache,
+  perimeterErrorResponse,
+} from "@/lib/perimeter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -83,6 +87,8 @@ export async function PATCH(req: Request) {
       ...(data.slaMinutes !== undefined ? { slaMinutes: data.slaMinutes } : {}),
     },
   });
+
+  invalidateOrgSettingCache();
 
   return NextResponse.json({ orgSetting });
 }

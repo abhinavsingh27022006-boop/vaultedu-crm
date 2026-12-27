@@ -21,6 +21,27 @@ import {
 } from "@/lib/auth";
 
 export const SIMULATED_HOME_IP = "49.36.122.18";
+const PERIMETER_CONFIG_TTL_MS = 15_000;
+
+let orgSettingCache: { value: OrgSetting; expiresAt: number } | null = null;
+let ipAllowlistCache: {
+  value: Awaited<ReturnType<typeof prisma.officeIpAllowlist.findMany>>;
+  expiresAt: number;
+} | null = null;
+
+/**
+ * Clears the cached `officeIpAllowlist` rows immediately after allowlist mutations.
+ */
+export function invalidateIpAllowlistCache(): void {
+  ipAllowlistCache = null;
+}
+
+/**
+ * Clears the cached `orgSetting` record immediately after governance setting mutations.
+ */
+export function invalidateOrgSettingCache(): void {
+  orgSettingCache = null;
+}
 
 export type PerimeterFailure =
   | {
@@ -71,13 +92,15 @@ export interface PerimeterSuccess {
 export type PerimeterResult = PerimeterSuccess | PerimeterFailure;
 
 async function getOrgSettingOrDefault(): Promise<OrgSetting> {
+  const now = Date.now();
+  if (orgSettingCache && orgSettingCache.expiresAt > now) {
+    return orgSettingCache.value;
+  }
+
   const existing = await prisma.orgSetting.findUnique({
     where: { id: "default" },
   });
-  if (existing) {
-    return existing;
-  }
-  return {
+  const value: OrgSetting = existing ?? {
     id: "default",
     institutionName: "VaultEdu Admissions Hub",
     institutionMode: InstitutionMode.EDTECH_200,
@@ -88,6 +111,28 @@ async function getOrgSettingOrDefault(): Promise<OrgSetting> {
     anomalyWindowMinutes: 5,
     updatedAt: new Date(),
   };
+
+  orgSettingCache = {
+    value,
+    expiresAt: now + PERIMETER_CONFIG_TTL_MS,
+  };
+  return value;
+}
+
+async function getActiveIpAllowlist() {
+  const now = Date.now();
+  if (ipAllowlistCache && ipAllowlistCache.expiresAt > now) {
+    return ipAllowlistCache.value;
+  }
+
+  const value = await prisma.officeIpAllowlist.findMany({
+    where: { isActive: true },
+  });
+  ipAllowlistCache = {
+    value,
+    expiresAt: now + PERIMETER_CONFIG_TTL_MS,
+  };
+  return value;
 }
 
 export function resolveEffectiveIp(req: Request, cookies: Record<string, string>) {
@@ -111,11 +156,9 @@ export async function evaluatePerimeterStatus(req: Request) {
   const cookies = parseCookies(req);
   const { effectiveIp, isSimulatedHomeIp } = resolveEffectiveIp(req, cookies);
 
-  // Run sequentially to avoid P2024 pool exhaustion under serverless connection_limit=1.
+  // Run sequentially to avoid pool exhaustion; orgSetting and allowlist use a 15s TTL cache.
   const orgSetting = await getOrgSettingOrDefault();
-  const allowlist = await prisma.officeIpAllowlist.findMany({
-    where: { isActive: true },
-  });
+  const allowlist = await getActiveIpAllowlist();
 
   const ipAllowed = !orgSetting.enforceIpLock || isIpAllowed(effectiveIp, allowlist);
 
@@ -201,11 +244,9 @@ export async function enforcePerimeter(
     };
   }
 
-  // Run sequentially to avoid P2024 pool exhaustion under serverless connection_limit=1.
+  // Run sequentially to avoid pool exhaustion; orgSetting and allowlist use a 15s TTL cache.
   const orgSetting = await getOrgSettingOrDefault();
-  const allowlist = await prisma.officeIpAllowlist.findMany({
-    where: { isActive: true },
-  });
+  const allowlist = await getActiveIpAllowlist();
 
   if (orgSetting.enforceIpLock && !isIpAllowed(effectiveIp, allowlist)) {
     await writeAuditLog({

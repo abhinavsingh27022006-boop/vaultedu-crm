@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { enforcePerimeter, perimeterErrorResponse } from "@/lib/perimeter";
+import {
+  enforcePerimeter,
+  invalidateIpAllowlistCache,
+  perimeterErrorResponse,
+} from "@/lib/perimeter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,6 +73,8 @@ export async function POST(req: Request) {
       createdBy: gate.user.email,
     },
   });
+
+  invalidateIpAllowlistCache();
 
   return NextResponse.json({ entry }, { status: 201 });
 }

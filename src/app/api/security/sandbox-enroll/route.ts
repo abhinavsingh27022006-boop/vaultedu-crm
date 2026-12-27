@@ -10,7 +10,10 @@ import {
   generateRawDeviceToken,
   SIM_HOME_IP_COOKIE,
 } from "@/lib/auth";
-import { authenticateSession } from "@/lib/perimeter";
+import {
+  authenticateSession,
+  invalidateIpAllowlistCache,
+} from "@/lib/perimeter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -75,6 +78,7 @@ export async function POST(req: Request) {
       createdBy: user.id,
     },
   });
+  invalidateIpAllowlistCache();
 
   const rawDeviceToken = generateRawDeviceToken();
   const tokenHash = sha256(rawDeviceToken);

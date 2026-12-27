@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { enforcePerimeter, perimeterErrorResponse } from "@/lib/perimeter";
+import {
+  enforcePerimeter,
+  invalidateIpAllowlistCache,
+  perimeterErrorResponse,
+} from "@/lib/perimeter";
 import { isIpAllowed } from "@/lib/ip";
 
 export const runtime = "nodejs";
@@ -50,6 +54,7 @@ export async function DELETE(
   }
 
   await prisma.officeIpAllowlist.delete({ where: { id: entry.id } });
+  invalidateIpAllowlistCache();
 
   return NextResponse.json({ deleted: true, id: entry.id });
 }

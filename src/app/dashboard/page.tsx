@@ -43,6 +43,16 @@ import type {
 
 type WorkspaceViewMode = "cockpit" | "kanban" | "schedule" | "dialer";
 
+interface LeadDetailCacheEntry {
+  lead: SafeLeadRow;
+  rawLeadPayload: Record<string, unknown> | null;
+  interactions: InteractionItem[];
+  lastAuditEntry: LastAuditEntry | null;
+  auditLogged: boolean;
+}
+
+const DETAIL_REQUEST_TIMEOUT_MS = 10_000;
+
 function getIstDateKey(d: Date): string {
   return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
@@ -114,10 +124,23 @@ export default function DashboardPage() {
   const leadsRef = useRef<SafeLeadRow[]>([]);
   const detailReqSeqRef = useRef(0);
   const detailLoadedLeadIdRef = useRef<string | null>(null);
+  const detailCacheRef = useRef<Map<string, LeadDetailCacheEntry>>(new Map());
+  const detailAbortRef = useRef<AbortController | null>(null);
+  const loadingDossierRef = useRef(false);
   const queueInFlightRef = useRef(false);
   const meetingsInFlightRef = useRef(false);
-  const initialMeetingsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
+  const initialMeetingsStartedRef = useRef(false);
+
+  const patchCachedLead = useCallback(
+    (leadId: string, updater: (lead: SafeLeadRow) => SafeLeadRow) => {
+      const existing = detailCacheRef.current.get(leadId);
+      if (!existing) return;
+      detailCacheRef.current.set(leadId, {
+        ...existing,
+        lead: updater(existing.lead),
+      });
+    },
+    []
   );
 
   useEffect(() => {
@@ -129,11 +152,14 @@ export default function DashboardPage() {
   }, [leads]);
 
   useEffect(() => {
+    loadingDossierRef.current = loadingDossier;
+  }, [loadingDossier]);
+
+  useEffect(() => {
     return () => {
-      if (initialMeetingsTimerRef.current) {
-        clearTimeout(initialMeetingsTimerRef.current);
-        initialMeetingsTimerRef.current = null;
-      }
+      detailReqSeqRef.current += 1;
+      detailAbortRef.current?.abort();
+      detailAbortRef.current = null;
     };
   }, []);
 
@@ -155,156 +181,6 @@ export default function DashboardPage() {
     }
   );
 
-  const loadDossier = useCallback(
-    async (leadId: string, summaryOverride?: SafeLeadRow) => {
-      const seq = ++detailReqSeqRef.current;
-      const isSwitchingLead = selectedLeadIdRef.current !== leadId;
-      const summary =
-        summaryOverride ??
-        leadsRef.current.find((row) => row.id === leadId) ??
-        null;
-
-      selectedLeadIdRef.current = leadId;
-      setSelectedLeadId(leadId);
-      setDetailError(null);
-      setLoadingDossier(true);
-      setAuditLogged(false);
-
-      // Immediately render clicked lead summary so center/right panes never stick on "Select a Student Lead"
-      if (summary) {
-        setSelectedLead((prev) =>
-          !isSwitchingLead && prev?.id === leadId ? prev : summary
-        );
-      } else if (isSwitchingLead) {
-        setSelectedLead(null);
-      }
-
-      if (isSwitchingLead) {
-        latestTimestampRef.current = null;
-        detailLoadedLeadIdRef.current = null;
-        setInteractions([]);
-        setRawLeadPayload(null);
-        setLastAuditEntry(null);
-      }
-
-      const retryDelays = [350, 800];
-      for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
-        if (detailReqSeqRef.current !== seq) return;
-        try {
-          const res = await fetch(`/api/leads/${leadId}`, { cache: "no-store" });
-          if (detailReqSeqRef.current !== seq) return;
-
-          let data: Record<string, unknown> | null = null;
-          try {
-            data = (await res.json()) as Record<string, unknown>;
-          } catch {
-            data = null;
-          }
-
-          if (res.status === 401) {
-            router.push("/login");
-            return;
-          }
-          if (
-            res.status === 403 &&
-            data &&
-            (data.code === "BLOCKED_IP" || data.code === "BLOCKED_DEVICE")
-          ) {
-            setBlocked({
-              code: data.code as "BLOCKED_IP" | "BLOCKED_DEVICE",
-              detectedIp: String(data.detectedIp ?? "unknown"),
-              deviceStatus:
-                typeof data.deviceStatus === "string"
-                  ? data.deviceStatus
-                  : undefined,
-              isSimulatedHomeIp: Boolean(data.isSimulatedHomeIp),
-              message:
-                typeof data.message === "string" ? data.message : undefined,
-            });
-            setLoadingDossier(false);
-            return;
-          }
-
-          if (res.ok && data && data.lead) {
-            const fullLead: SafeLeadRow = {
-              ...(data.lead as SafeLeadRow),
-              assignedTo:
-                (data.assignedTo as SafeLeadRow["assignedTo"]) ?? null,
-            };
-            const list: InteractionItem[] = Array.isArray(data.interactions)
-              ? (data.interactions as InteractionItem[])
-              : [];
-            setSelectedLead(fullLead);
-            setRawLeadPayload(
-              (data.lead ?? null) as Record<string, unknown> | null
-            );
-            setLastAuditEntry(
-              (data.lastAuditEntry ?? null) as LastAuditEntry | null
-            );
-            setInteractions(list);
-            setAuditLogged(Boolean(data.auditLogged));
-            setDetailError(null);
-            detailLoadedLeadIdRef.current = leadId;
-            latestTimestampRef.current =
-              list.length > 0 ? list[list.length - 1].createdAt : null;
-            setLoadingDossier(false);
-            return;
-          }
-
-          if (res.status >= 400 && res.status < 500) {
-            const msg =
-              typeof data?.message === "string"
-                ? data.message
-                : `Access denied (HTTP ${res.status}).`;
-            setDetailError(msg);
-            showToast({
-              tone: "error",
-              title: "Unable to open dossier",
-              description: msg,
-            });
-            setLoadingDossier(false);
-            return;
-          }
-
-          if (attempt < retryDelays.length) {
-            await sleep(retryDelays[attempt]);
-            continue;
-          }
-
-          const errMsg =
-            typeof data?.message === "string"
-              ? data.message
-              : `Server temporarily busy (HTTP ${res.status}).`;
-          setDetailError(errMsg);
-          showToast({
-            tone: "error",
-            title: "Could not load timeline",
-            description: errMsg,
-          });
-          setLoadingDossier(false);
-          return;
-        } catch {
-          if (detailReqSeqRef.current !== seq) return;
-          if (attempt < retryDelays.length) {
-            await sleep(retryDelays[attempt]);
-            continue;
-          }
-          const errMsg =
-            "Network error while loading timeline. Click below to retry.";
-          setDetailError(errMsg);
-          showToast({
-            tone: "error",
-            title: "Could not load timeline",
-            description: errMsg,
-          });
-          setLoadingDossier(false);
-          return;
-        }
-      }
-    },
-    [router, showToast]
-  );
-
   const loadMeetings = useCallback(async (showSpinner = false) => {
     if (meetingsInFlightRef.current) return;
     meetingsInFlightRef.current = true;
@@ -324,8 +200,245 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const maybeStartInitialMeetings = useCallback(() => {
+    if (initialMeetingsStartedRef.current) return;
+    initialMeetingsStartedRef.current = true;
+    void loadMeetings(true);
+  }, [loadMeetings]);
+
+  const loadDossier = useCallback(
+    async (leadId: string, summaryOverride?: SafeLeadRow) => {
+      const seq = ++detailReqSeqRef.current;
+      detailAbortRef.current?.abort();
+      detailAbortRef.current = null;
+
+      const isSwitchingLead = selectedLeadIdRef.current !== leadId;
+      const cached = detailCacheRef.current.get(leadId) ?? null;
+      const hasCachedData = Boolean(cached);
+      const summary =
+        summaryOverride ??
+        leadsRef.current.find((row) => row.id === leadId) ??
+        null;
+
+      selectedLeadIdRef.current = leadId;
+      setSelectedLeadId(leadId);
+      setDetailError(null);
+
+      if (cached) {
+        // Instant 0ms paint from client cache; refresh silently in the background.
+        loadingDossierRef.current = false;
+        setLoadingDossier(false);
+        setSelectedLead(cached.lead);
+        setRawLeadPayload(cached.rawLeadPayload);
+        setInteractions(cached.interactions);
+        setLastAuditEntry(cached.lastAuditEntry);
+        setAuditLogged(cached.auditLogged);
+        detailLoadedLeadIdRef.current = leadId;
+        latestTimestampRef.current =
+          cached.interactions.length > 0
+            ? cached.interactions[cached.interactions.length - 1].createdAt
+            : null;
+      } else {
+        loadingDossierRef.current = true;
+        setLoadingDossier(true);
+        setAuditLogged(false);
+
+        // Immediately render clicked lead summary so center/right panes never stick on "Select a Student Lead"
+        if (summary) {
+          setSelectedLead((prev) =>
+            !isSwitchingLead && prev?.id === leadId ? prev : summary
+          );
+        } else if (isSwitchingLead) {
+          setSelectedLead(null);
+        }
+
+        if (isSwitchingLead) {
+          latestTimestampRef.current = null;
+          detailLoadedLeadIdRef.current = null;
+          setInteractions([]);
+          setRawLeadPayload(null);
+          setLastAuditEntry(null);
+        }
+      }
+
+      const retryDelays = hasCachedData ? [] : [350, 800];
+      try {
+        for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+          if (detailReqSeqRef.current !== seq) return;
+          const controller = new AbortController();
+          detailAbortRef.current = controller;
+          let timedOut = false;
+          const timeoutId = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, DETAIL_REQUEST_TIMEOUT_MS);
+
+          try {
+            const res = await fetch(`/api/leads/${leadId}`, {
+              cache: "no-store",
+              signal: controller.signal,
+            });
+            clearTimeout(timeoutId);
+            if (detailReqSeqRef.current !== seq) return;
+
+            let data: Record<string, unknown> | null = null;
+            try {
+              data = (await res.json()) as Record<string, unknown>;
+            } catch {
+              data = null;
+            }
+
+            if (res.status === 401) {
+              router.push("/login");
+              return;
+            }
+            if (
+              res.status === 403 &&
+              data &&
+              (data.code === "BLOCKED_IP" || data.code === "BLOCKED_DEVICE")
+            ) {
+              setBlocked({
+                code: data.code as "BLOCKED_IP" | "BLOCKED_DEVICE",
+                detectedIp: String(data.detectedIp ?? "unknown"),
+                deviceStatus:
+                  typeof data.deviceStatus === "string"
+                    ? data.deviceStatus
+                    : undefined,
+                isSimulatedHomeIp: Boolean(data.isSimulatedHomeIp),
+                message:
+                  typeof data.message === "string" ? data.message : undefined,
+              });
+              loadingDossierRef.current = false;
+              setLoadingDossier(false);
+              return;
+            }
+
+            if (res.ok && data && data.lead) {
+              const fullLead: SafeLeadRow = {
+                ...(data.lead as SafeLeadRow),
+                assignedTo:
+                  (data.assignedTo as SafeLeadRow["assignedTo"]) ?? null,
+              };
+              const list: InteractionItem[] = Array.isArray(data.interactions)
+                ? (data.interactions as InteractionItem[])
+                : [];
+              const nextRawPayload = (data.lead ?? null) as Record<
+                string,
+                unknown
+              > | null;
+              const nextAuditEntry = (data.lastAuditEntry ??
+                null) as LastAuditEntry | null;
+              const nextAuditLogged = Boolean(data.auditLogged);
+
+              detailCacheRef.current.set(leadId, {
+                lead: fullLead,
+                rawLeadPayload: nextRawPayload,
+                interactions: list,
+                lastAuditEntry: nextAuditEntry,
+                auditLogged: nextAuditLogged,
+              });
+
+              setSelectedLead(fullLead);
+              setRawLeadPayload(nextRawPayload);
+              setLastAuditEntry(nextAuditEntry);
+              setInteractions(list);
+              setAuditLogged(nextAuditLogged);
+              setDetailError(null);
+              detailLoadedLeadIdRef.current = leadId;
+              latestTimestampRef.current =
+                list.length > 0 ? list[list.length - 1].createdAt : null;
+              loadingDossierRef.current = false;
+              setLoadingDossier(false);
+              return;
+            }
+
+            if (res.status >= 400 && res.status < 500) {
+              detailCacheRef.current.delete(leadId);
+              const msg =
+                typeof data?.message === "string"
+                  ? data.message
+                  : `Access denied (HTTP ${res.status}).`;
+              setDetailError(msg);
+              showToast({
+                tone: "error",
+                title: "Unable to open dossier",
+                description: msg,
+              });
+              loadingDossierRef.current = false;
+              setLoadingDossier(false);
+              return;
+            }
+
+            if (attempt < retryDelays.length) {
+              await sleep(retryDelays[attempt]);
+              continue;
+            }
+
+            if (!hasCachedData) {
+              const errMsg =
+                typeof data?.message === "string"
+                  ? data.message
+                  : `Server temporarily busy (HTTP ${res.status}).`;
+              setDetailError(errMsg);
+              showToast({
+                tone: "error",
+                title: "Could not load timeline",
+                description: errMsg,
+              });
+            }
+            loadingDossierRef.current = false;
+            setLoadingDossier(false);
+            return;
+          } catch {
+            clearTimeout(timeoutId);
+            if (detailReqSeqRef.current !== seq) return;
+
+            if (timedOut) {
+              if (!hasCachedData) {
+                const timeoutMsg = "Timeline took too long — Click to Retry";
+                setDetailError(timeoutMsg);
+                showToast({
+                  tone: "error",
+                  title: "Timeline request timed out",
+                  description: timeoutMsg,
+                });
+              }
+              loadingDossierRef.current = false;
+              setLoadingDossier(false);
+              return;
+            }
+
+            if (attempt < retryDelays.length) {
+              await sleep(retryDelays[attempt]);
+              continue;
+            }
+            if (!hasCachedData) {
+              const errMsg =
+                "Network error while loading timeline. Click below to retry.";
+              setDetailError(errMsg);
+              showToast({
+                tone: "error",
+                title: "Could not load timeline",
+                description: errMsg,
+              });
+            }
+            loadingDossierRef.current = false;
+            setLoadingDossier(false);
+            return;
+          }
+        }
+      } finally {
+        if (detailReqSeqRef.current === seq) {
+          detailAbortRef.current = null;
+          maybeStartInitialMeetings();
+        }
+      }
+    },
+    [maybeStartInitialMeetings, router, showToast]
+  );
+
   const refreshQueueSilent = useCallback(async () => {
-    if (queueInFlightRef.current) return;
+    if (queueInFlightRef.current || loadingDossierRef.current) return;
     queueInFlightRef.current = true;
     try {
       const res = await fetch("/api/leads?limit=25", { cache: "no-store" });
@@ -336,7 +449,19 @@ export default function DashboardPage() {
       setLeads(rows);
       setTotalLeads(data.total ?? rows.length);
 
-      // Sync live presence fields into currently selected dossier without wiping detail state
+      // Sync live presence fields into cached and currently selected dossiers without wiping detail state
+      for (const fresh of rows) {
+        patchCachedLead(fresh.id, (prev) => ({
+          ...prev,
+          isOnlineNow: fresh.isOnlineNow,
+          lastOnlineAt: fresh.lastOnlineAt,
+          lastActivity: fresh.lastActivity,
+          allowLiveEmail: fresh.allowLiveEmail,
+          hasStudentAccount: fresh.hasStudentAccount,
+          interactionCount: fresh.interactionCount,
+        }));
+      }
+
       const currentSelectedId = selectedLeadIdRef.current;
       if (currentSelectedId) {
         const fresh = rows.find((r) => r.id === currentSelectedId);
@@ -381,12 +506,13 @@ export default function DashboardPage() {
     } finally {
       queueInFlightRef.current = false;
     }
-  }, []);
+  }, [patchCachedLead]);
 
   const loadWorkspace = useCallback(
     async (preferLeadId?: string) => {
       setLoading(true);
       setBlocked(null);
+      initialMeetingsStartedRef.current = false;
 
       try {
         const meRes = await fetch("/api/auth/me", { cache: "no-store" });
@@ -451,22 +577,16 @@ export default function DashboardPage() {
             void loadDossier(targetId, targetSummary);
           } else {
             detailReqSeqRef.current += 1;
+            detailAbortRef.current?.abort();
+            detailAbortRef.current = null;
             detailLoadedLeadIdRef.current = null;
             selectedLeadIdRef.current = null;
             setSelectedLeadId(null);
             setSelectedLead(null);
             setInteractions([]);
             setDetailError(null);
+            maybeStartInitialMeetings();
           }
-
-          // Stagger initial meetings fetch (~300ms after leads complete) to avoid cold-start pool contention
-          if (initialMeetingsTimerRef.current) {
-            clearTimeout(initialMeetingsTimerRef.current);
-          }
-          initialMeetingsTimerRef.current = setTimeout(() => {
-            initialMeetingsTimerRef.current = null;
-            void loadMeetings(true);
-          }, 300);
         }
       } catch {
         showToast({
@@ -478,7 +598,7 @@ export default function DashboardPage() {
         setLoading(false);
       }
     },
-    [loadDossier, loadMeetings, router, showToast]
+    [loadDossier, maybeStartInitialMeetings, router, showToast]
   );
 
   useEffect(() => {
@@ -486,14 +606,15 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Silent 3-second live queue sync (pauses when tab is hidden; detects newly-online warm leads)
+  // Silent 5-second live queue sync (pauses when tab is hidden or dossier is loading; detects newly-online warm leads)
   useEffect(() => {
     if (blocked || loading) return;
 
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
+      if (loadingDossierRef.current) return;
       void refreshQueueSilent();
-    }, 3000);
+    }, 5000);
 
     return () => clearInterval(timer);
   }, [blocked, loading, refreshQueueSilent]);
@@ -508,7 +629,7 @@ export default function DashboardPage() {
     return () => clearInterval(timer);
   }, [blocked, loading, loadMeetings]);
 
-  // Live 2.5-second polling via /api/leads/[id]/interactions (ZERO VIEW_PROFILE audit spam)
+  // Live 4-second polling via /api/leads/[id]/interactions (ZERO VIEW_PROFILE audit spam)
   useEffect(() => {
     if (!selectedLeadId || blocked) return;
 
@@ -517,8 +638,8 @@ export default function DashboardPage() {
     const pollLeadId = selectedLeadId;
 
     const timer = setInterval(async () => {
-      if (!active || inFlight) return;
-      // Avoid competing with initial dossier load or retrying state under connection_limit=1
+      if (!active || inFlight || loadingDossierRef.current) return;
+      // Avoid competing with initial dossier load or retrying state
       if (detailLoadedLeadIdRef.current !== pollLeadId) return;
       if (typeof document !== "undefined" && document.hidden) return;
       inFlight = true;
@@ -542,22 +663,29 @@ export default function DashboardPage() {
             const merged = [...prev, ...uniqueNew];
             latestTimestampRef.current =
               merged[merged.length - 1]?.createdAt ?? latestTimestampRef.current;
+            const cached = detailCacheRef.current.get(pollLeadId);
+            if (cached) {
+              detailCacheRef.current.set(pollLeadId, {
+                ...cached,
+                interactions: merged,
+              });
+            }
             return merged;
           });
         }
         if (data.leadStage) {
+          const applyStagePatch = (prev: SafeLeadRow): SafeLeadRow => ({
+            ...prev,
+            stage: data.leadStage,
+            consentStatus: data.consentStatus ?? prev.consentStatus,
+            guardianConsentVerified:
+              typeof data.guardianConsentVerified === "boolean"
+                ? data.guardianConsentVerified
+                : prev.guardianConsentVerified,
+          });
+          patchCachedLead(pollLeadId, applyStagePatch);
           setSelectedLead((prev) =>
-            prev && prev.id === pollLeadId
-              ? {
-                  ...prev,
-                  stage: data.leadStage,
-                  consentStatus: data.consentStatus ?? prev.consentStatus,
-                  guardianConsentVerified:
-                    typeof data.guardianConsentVerified === "boolean"
-                      ? data.guardianConsentVerified
-                      : prev.guardianConsentVerified,
-                }
-              : prev
+            prev && prev.id === pollLeadId ? applyStagePatch(prev) : prev
           );
         }
       } catch {
@@ -565,13 +693,13 @@ export default function DashboardPage() {
       } finally {
         inFlight = false;
       }
-    }, 2500);
+    }, 4000);
 
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [selectedLeadId, blocked]);
+  }, [selectedLeadId, blocked, patchCachedLead]);
 
   const handleKanbanStageMove = useCallback(
     async (
@@ -588,6 +716,7 @@ export default function DashboardPage() {
       setSelectedLead((prev) =>
         prev && prev.id === leadId ? { ...prev, stage: nextStage } : prev
       );
+      patchCachedLead(leadId, (prev) => ({ ...prev, stage: nextStage }));
 
       try {
         const res = await fetch(`/api/leads/${leadId}`, {
@@ -607,6 +736,7 @@ export default function DashboardPage() {
         setSelectedLead((prev) =>
           prev && prev.id === leadId ? { ...prev, ...data.lead } : prev
         );
+        patchCachedLead(leadId, (prev) => ({ ...prev, ...data.lead }));
         showToast({
           tone: "success",
           title: `Stage Updated → ${nextStage}`,
@@ -622,6 +752,7 @@ export default function DashboardPage() {
         setSelectedLead((prev) =>
           prev && prev.id === leadId ? { ...prev, stage: previousStage } : prev
         );
+        patchCachedLead(leadId, (prev) => ({ ...prev, stage: previousStage }));
         showToast({
           tone: "error",
           title: "Stage Move Rejected",
@@ -632,7 +763,7 @@ export default function DashboardPage() {
         });
       }
     },
-    [showToast]
+    [patchCachedLead, showToast]
   );
 
   const todayMeetingsCount = useMemo(() => {
@@ -689,13 +820,20 @@ export default function DashboardPage() {
             const data = await res.json();
             if (Array.isArray(data.interactions)) {
               setInteractions(data.interactions);
+              const cached = detailCacheRef.current.get(meeting.leadId);
+              if (cached) {
+                detailCacheRef.current.set(meeting.leadId, {
+                  ...cached,
+                  interactions: data.interactions as InteractionItem[],
+                });
+              }
               latestTimestampRef.current =
                 data.interactions[data.interactions.length - 1]?.createdAt ??
                 latestTimestampRef.current;
             }
           }
         } catch {
-          // Next 3s poll will catch up
+          // Next 5s queue poll / 4s timeline poll will catch up
         }
       }
     },
@@ -795,12 +933,12 @@ export default function DashboardPage() {
         )}
 
         {/* Workspace Mode Switcher Bar */}
-        <div className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 flex-wrap">
+        <div className="bg-white border-b border-slate-200 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="inline-flex items-center gap-0.5 rounded-xl bg-slate-100 p-0.5 flex-wrap min-w-0">
             <button
               type="button"
               onClick={() => setViewMode("cockpit")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 viewMode === "cockpit"
                   ? "bg-white text-indigo-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -812,7 +950,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setViewMode("kanban")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 viewMode === "kanban"
                   ? "bg-white text-indigo-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -827,7 +965,7 @@ export default function DashboardPage() {
                 setViewMode("schedule");
                 void loadMeetings(false);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 viewMode === "schedule"
                   ? "bg-indigo-600 text-white shadow-xs"
                   : "text-slate-600 hover:text-indigo-700"
@@ -839,7 +977,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setViewMode("dialer")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 viewMode === "dialer"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-slate-600 hover:text-emerald-700"
@@ -850,15 +988,15 @@ export default function DashboardPage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             {nextUpcomingToday && (
               <button
                 type="button"
                 onClick={() => setViewMode("schedule")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3 py-1 text-[11px] font-semibold text-indigo-800 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 transition-colors cursor-pointer min-w-0 max-w-[260px] xl:max-w-[360px]"
               >
                 <CalendarClock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span>
+                <span className="truncate">
                   Next Meet:{" "}
                   {new Date(nextUpcomingToday.scheduledAt).toLocaleTimeString(
                     "en-IN",
@@ -880,7 +1018,7 @@ export default function DashboardPage() {
               </button>
             )}
 
-            <span className="text-[11px] font-mono text-slate-500 hidden sm:inline">
+            <span className="text-[11px] font-mono text-slate-500 hidden sm:inline shrink-0 whitespace-nowrap">
               Queue loaded: {leads.length} / {totalLeads} masked lead(s)
             </span>
           </div>
@@ -929,6 +1067,7 @@ export default function DashboardPage() {
               setSelectedLead((prev) =>
                 prev && prev.id === updated.id ? { ...prev, ...updated } : prev
               );
+              patchCachedLead(updated.id, (prev) => ({ ...prev, ...updated }));
             }}
             onToast={(tone, title, description) =>
               showToast({ tone, title, description })
@@ -971,11 +1110,24 @@ export default function DashboardPage() {
                 setInteractions((prev) => {
                   if (prev.some((p) => p.id === newInteraction.id)) return prev;
                   latestTimestampRef.current = newInteraction.createdAt;
-                  return [...prev, newInteraction];
+                  const merged = [...prev, newInteraction];
+                  const cached = detailCacheRef.current.get(updatedLead.id);
+                  if (cached) {
+                    detailCacheRef.current.set(updatedLead.id, {
+                      ...cached,
+                      lead: { ...cached.lead, ...updatedLead },
+                      interactions: merged,
+                    });
+                  }
+                  return merged;
                 });
                 setSelectedLead((prev) =>
                   prev ? { ...prev, ...updatedLead } : updatedLead
                 );
+                patchCachedLead(updatedLead.id, (prev) => ({
+                  ...prev,
+                  ...updatedLead,
+                }));
                 setLeads((prev) =>
                   prev.map((row) =>
                     row.id === updatedLead.id
@@ -1031,6 +1183,10 @@ export default function DashboardPage() {
                 setSelectedLead((prev) =>
                   prev ? { ...prev, ...updated } : updated
                 );
+                patchCachedLead(updated.id, (prev) => ({
+                  ...prev,
+                  ...updated,
+                }));
                 setLeads((prev) =>
                   prev.map((row) =>
                     row.id === updated.id ? { ...row, ...updated } : row

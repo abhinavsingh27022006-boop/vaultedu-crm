@@ -26,7 +26,6 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  // Run sequentially to avoid P2024 pool exhaustion under serverless connection_limit=1.
   const lead = await prisma.lead.findUnique({
     where: { id },
     include: {
@@ -36,6 +35,18 @@ export async function GET(
           name: true,
           email: true,
           role: true,
+        },
+      },
+      interactions: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          actor: {
+            select: {
+              id: true,
+              name: true,
+              role: true,
+            },
+          },
         },
       },
     },
@@ -61,33 +72,21 @@ export async function GET(
     );
   }
 
-  const interactions = await prisma.interaction.findMany({
-    where: { leadId: lead.id },
-    orderBy: { createdAt: "asc" },
-    include: {
-      actor: {
-        select: {
-          id: true,
-          name: true,
-          role: true,
-        },
-      },
-    },
-  });
+  const { interactions, assignedTo, ...leadRecord } = lead;
 
   const auditEntry = await writeAuditLog({
     action: AuditAction.VIEW_PROFILE,
     actorId: gate.user.id,
     actorEmail: gate.user.email,
-    leadId: lead.id,
+    leadId: leadRecord.id,
     ipAddress: gate.clientIp,
     deviceId: gate.device?.id ?? null,
     details: "Opened masked student dossier",
   });
 
   return NextResponse.json({
-    lead: serializeLeadSafe(lead),
-    assignedTo: lead.assignedTo,
+    lead: serializeLeadSafe(leadRecord),
+    assignedTo,
     interactions,
     auditLogged: true,
     lastAuditEntry: {

@@ -16,6 +16,17 @@ export async function GET(
   }
 
   const { id } = await context.params;
+  const { searchParams } = new URL(req.url);
+  const afterRaw = searchParams.get("after");
+  let afterDate: Date | undefined;
+  if (afterRaw) {
+    const parsedDate = new Date(afterRaw);
+    if (!Number.isNaN(parsedDate.getTime())) {
+      afterDate = parsedDate;
+    }
+  }
+
+  // NOTE: Intentionally does NOT write VIEW_PROFILE audit logs so live polling never triggers velocity anomalies.
   const lead = await prisma.lead.findUnique({
     where: { id },
     select: {
@@ -25,6 +36,19 @@ export async function GET(
       consentStatus: true,
       isMinor: true,
       guardianConsentVerified: true,
+      interactions: {
+        where: afterDate ? { createdAt: { gt: afterDate } } : undefined,
+        orderBy: { createdAt: "asc" },
+        include: {
+          actor: {
+            select: {
+              id: true,
+              name: true,
+              role: true,
+            },
+          },
+        },
+      },
     },
   });
 
@@ -48,36 +72,8 @@ export async function GET(
     );
   }
 
-  const { searchParams } = new URL(req.url);
-  const afterRaw = searchParams.get("after");
-  let afterDate: Date | undefined;
-  if (afterRaw) {
-    const parsedDate = new Date(afterRaw);
-    if (!Number.isNaN(parsedDate.getTime())) {
-      afterDate = parsedDate;
-    }
-  }
-
-  // NOTE: Intentionally does NOT write VIEW_PROFILE audit logs so live polling never triggers velocity anomalies.
-  const interactions = await prisma.interaction.findMany({
-    where: {
-      leadId: lead.id,
-      ...(afterDate ? { createdAt: { gt: afterDate } } : {}),
-    },
-    orderBy: { createdAt: "asc" },
-    include: {
-      actor: {
-        select: {
-          id: true,
-          name: true,
-          role: true,
-        },
-      },
-    },
-  });
-
   return NextResponse.json({
-    interactions,
+    interactions: lead.interactions,
     leadStage: lead.stage,
     consentStatus: lead.consentStatus,
     isMinor: lead.isMinor,

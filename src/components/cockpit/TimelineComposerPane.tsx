@@ -477,7 +477,7 @@ export function TimelineComposerPane({
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Live • 2.5s
+              Live • 4s
             </span>
 
             <button
@@ -575,7 +575,9 @@ export function TimelineComposerPane({
                   onClick={onRetryDetail}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
                 >
-                  Could not load timeline — Click to Retry
+                  {detailError.toLowerCase().includes("took too long")
+                    ? "Timeline took too long — Click to Retry"
+                    : "Could not load timeline — Click to Retry"}
                 </button>
               )}
             </div>
