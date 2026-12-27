@@ -147,7 +147,7 @@ npm run dev
 | `npm run verify:upgrade-a` | `scripts/verify-upgrade-a.ts` | Copy/print exfiltration telemetry, 8s active kill-switch heartbeat, Zero-Trust Proof payload, live Chat → Video handoff card, encrypted CSV import guards & full SHA-256 chain verification. |
 | `npm run verify:v3a` | `scripts/verify-v3a.ts` | Student account registration + warm online priority (`leads[0]`), authenticated return login, zero-audit-spam activity pings, meeting scheduler + `.ics`/multi-channel reminders + agenda & offline cleanup. |
 | `npm run verify:v3c` | `scripts/verify-v3c.ts` | RBAC guard (`COUNSELLOR` blocked from provisioning), Key 1 staff onboarding without `passwordHash` leak, Key 2 unapproved workstation block, instant offboarding (`ACCOUNT_SUSPENDED` + 8s kill-switch), self-suspend guard & SHA-256 chain integrity. |
-| `npm run verify:live` | `scripts/verify-live.ts` | 10-point live production smoke test against `https://vaultedu-crm.vercel.app` (pass URL arg or `VERIFY_BASE_URL`): health, public pages, unauth `401`, login, sandbox enroll, Zero-PII check, blocked export, AI assist, `/economics`, and 8s kill-switch heartbeat. |
+| `npm run verify:live` | `scripts/verify-live.ts` | 12-point live production smoke test against `https://vaultedu-crm.vercel.app` (pass URL arg or `VERIFY_BASE_URL`): health (incl. `hasLiveSmtp`), public pages, unauth `401`, login, sandbox enroll, Zero-PII check, blocked export, AI assist, `/economics`, 8s kill-switch heartbeat, `/portal` redirect + `/api/meetings`, and staff roster zero-leak + live warm-lead `#1` priority. |
 
 ---
 
