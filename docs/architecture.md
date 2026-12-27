@@ -76,7 +76,7 @@ sequenceDiagram
     alt Consent WITHDRAWN/ERASED or Minor (<18) unverified
       GW-->>C: 403 CONSENT_BLOCKED / MINOR_GUARDIAN_CONSENT_REQUIRED
     else Eligible for Dispatch
-      Note over GW: Decrypt phone/email strictly in server RAM\n(SMTP fires only if allowLiveEmail === true; zeroed in finally)
+      Note over GW: Decrypt phone/email strictly in server RAM<br/>(SMTP fires only if allowLiveEmail === true, zeroed in finally)
       GW->>GW: scrubInlinePII(body) -> [REDACTED-*] + build RFC-5545 .ics
       GW->>EXT: Dispatch masked call/WA/SMS or Gmail SMTP + .ics invite
       GW->>DB: Save Interaction (bodyRedacted) / ScheduledMeeting + SLA update
