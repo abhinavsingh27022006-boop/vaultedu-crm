@@ -24,6 +24,8 @@
 | :--- | :--- | :--- |
 | **Vector System Architecture Diagram (v3.0)** | [`docs/architecture.svg`](docs/architecture.svg) | Ready |
 | **Technical Architecture & Sequence Specs (v3.0)** | [`docs/architecture.md`](docs/architecture.md) | Ready |
+| **Comprehensive Technical PRD (v3.0)** | [`docs/PRD.md`](docs/PRD.md) | Ready |
+| **Problem Analysis & Proposed Solution (v3.0)** | [`docs/PROBLEM_ANALYSIS_AND_SOLUTION.md`](docs/PROBLEM_ANALYSIS_AND_SOLUTION.md) | Ready |
 | **Synthetic Indian Higher-Ed Seed Script** | [`prisma/seed.ts`](prisma/seed.ts) | Ready |
 | **DPDP 2027 & Zero-Trust Security Note (v3.0)** | [`docs/SECURITY_NOTE.md`](docs/SECURITY_NOTE.md) • [`docs/SECURITY_NOTE.html`](docs/SECURITY_NOTE.html) *(1-page A4 Portrait PDF)* | Ready |
 | **Unit Economics Line-Item Sheet & CSV (v3.0)** | [`docs/COST_PER_USER.csv`](docs/COST_PER_USER.csv) • [`docs/COST_PER_USER.md`](docs/COST_PER_USER.md) • [`docs/COST_PER_USER.html`](docs/COST_PER_USER.html) *(1-page A4 Landscape PDF)* | Ready |
