@@ -1,4 +1,4 @@
-# VaultEdu CRM v2.1 — Exact-Rupee Cost-per-User Sheet
+# VaultEdu CRM v3.0 — Exact-Rupee Cost-per-User Sheet
 
 *Pre-GST December 2026 India rate cards • Direct-to-provider APIs • Zero per-seat SaaS license • Zero CPaaS/BSP markup*  
 *Exact mathematical parity with [`src/components/UnitEconomicsSimulator.tsx`](../src/components/UnitEconomicsSimulator.tsx) and live `/economics` simulator • Excel/Google Sheets workbook: [`docs/COST_PER_USER.csv`](COST_PER_USER.csv) • Single-A4 Landscape Print Sheet: [`docs/COST_PER_USER.html`](COST_PER_USER.html)*
