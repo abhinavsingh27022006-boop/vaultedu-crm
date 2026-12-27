@@ -7,6 +7,7 @@ import {
   ShieldAlert,
   Sparkles,
   CalendarClock,
+  CalendarPlus,
   Loader2,
   Lock,
   RefreshCw,
@@ -15,10 +16,15 @@ import {
   ChevronUp,
   Eye,
   ShieldCheck,
+  MessageSquare,
+  Video,
+  MailCheck,
+  Zap,
 } from "lucide-react";
 import {
   ALL_PIPELINE_STAGES,
   type AiAssistResponse,
+  type ChannelType,
   type LastAuditEntry,
   type PipelineStage,
   type SafeLeadRow,
@@ -36,6 +42,8 @@ interface DossierInspectorPaneProps {
   onLeadUpdated: (updated: SafeLeadRow, summaryMsg: string) => void;
   onInsertDraft: (text: string) => void;
   onOpenZeroTrustProof?: () => void;
+  onQuickSwitchChannel?: (channel: ChannelType) => void;
+  onOpenScheduleModal?: (lead: SafeLeadRow) => void;
   onError: (title: string, message: string) => void;
 }
 
@@ -57,6 +65,8 @@ export function DossierInspectorPane({
   onLeadUpdated,
   onInsertDraft,
   onOpenZeroTrustProof,
+  onQuickSwitchChannel,
+  onOpenScheduleModal,
   onError,
 }: DossierInspectorPaneProps) {
   const [stage, setStage] = useState<PipelineStage>("NEW_LEAD");
@@ -143,7 +153,43 @@ export function DossierInspectorPane({
 
   return (
     <aside className="w-full lg:w-[290px] xl:w-[320px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 overflow-y-auto lg:h-full min-h-0 p-4 space-y-4">
-      {/* Audit Confirmation & Zero-Trust Proof Trigger */}
+      {/* Live Online Warm-Lead Priority Banner */}
+      {lead.isOnlineNow && (
+        <div className="rounded-xl border-2 border-emerald-400 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-3.5 space-y-2.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-900">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Student Online Now on Portal
+            </span>
+          </div>
+          {lead.lastActivity && (
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-800 bg-emerald-100/80 border border-emerald-200 rounded-lg px-2 py-1 w-full">
+              <Zap className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">{lead.lastActivity}</span>
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onQuickSwitchChannel?.("WEB_CHAT")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              Live Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => onQuickSwitchChannel?.("VIDEO")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+            >
+              <Video className="w-3.5 h-3.5" />
+              Push Video
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Audit Confirmation & Action Bar */}
       <div className="space-y-2">
         {auditLogged && (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">
@@ -157,6 +203,18 @@ export function DossierInspectorPane({
               </span>
             )}
           </div>
+        )}
+
+        {onOpenScheduleModal && (
+          <button
+            type="button"
+            disabled={lead.consentStatus !== "GRANTED"}
+            onClick={() => onOpenScheduleModal(lead)}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 px-3 py-2 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            Schedule Meeting / Call
+          </button>
         )}
 
         {onOpenZeroTrustProof && (
@@ -202,11 +260,19 @@ export function DossierInspectorPane({
           </div>
         </div>
 
-        <div className="rounded-lg bg-white border border-slate-200 p-2">
-          <p className="text-[10px] text-slate-400 uppercase font-semibold">
-            Masked Email
-          </p>
-          <p className="font-mono font-semibold text-slate-800 mt-0.5 truncate">
+        <div className="rounded-lg bg-white border border-slate-200 p-2 space-y-1">
+          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+            <p className="text-[10px] text-slate-400 uppercase font-semibold">
+              Masked Email
+            </p>
+            {lead.allowLiveEmail && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[9px] font-bold text-indigo-700">
+                <MailCheck className="w-2.5 h-2.5" />
+                Live SMTP Inbox Enabled
+              </span>
+            )}
+          </div>
+          <p className="font-mono font-semibold text-slate-800 truncate">
             {lead.emailMasked ?? "Not provided"}
           </p>
         </div>

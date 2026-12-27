@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ChannelType } from "@prisma/client";
+import { ChannelType, MeetingStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { verifyWidgetToken } from "@/lib/auth";
 
@@ -26,30 +26,53 @@ export async function GET(req: Request) {
     }
   }
 
-  // Strictly scoped to WEB_CHAT channel only
-  const messages = await prisma.interaction.findMany({
-    where: {
-      leadId: payload.leadId,
-      channel: ChannelType.WEB_CHAT,
-      ...(afterDate ? { createdAt: { gt: afterDate } } : {}),
-    },
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      channel: true,
-      direction: true,
-      bodyRedacted: true,
-      piiRedactedCount: true,
-      metadata: true,
-      createdAt: true,
-      actor: {
-        select: { name: true, role: true },
+  // Strictly scoped to WEB_CHAT channel only + non-cancelled upcoming meetings
+  const [messages, upcomingMeetings] = await Promise.all([
+    prisma.interaction.findMany({
+      where: {
+        leadId: payload.leadId,
+        channel: ChannelType.WEB_CHAT,
+        ...(afterDate ? { createdAt: { gt: afterDate } } : {}),
       },
-    },
-  });
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        channel: true,
+        direction: true,
+        bodyRedacted: true,
+        piiRedactedCount: true,
+        metadata: true,
+        createdAt: true,
+        actor: {
+          select: { name: true, role: true },
+        },
+      },
+    }),
+    prisma.scheduledMeeting.findMany({
+      where: {
+        leadId: payload.leadId,
+        status: { not: MeetingStatus.CANCELLED },
+      },
+      orderBy: { scheduledAt: "asc" },
+      select: {
+        id: true,
+        title: true,
+        channel: true,
+        scheduledAt: true,
+        durationMins: true,
+        joinUrl: true,
+        location: true,
+        status: true,
+        counsellor: {
+          select: { name: true },
+        },
+      },
+    }),
+  ]);
 
   return NextResponse.json({
     messages,
+    upcomingMeetings,
     leadId: payload.leadId,
   });
 }

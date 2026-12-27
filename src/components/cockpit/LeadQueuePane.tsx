@@ -1,10 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Search, Lock, MessageSquare } from "lucide-react";
+import { Plus, Search, Lock, MessageSquare, Zap } from "lucide-react";
 import { STAGE_BADGE_MAP, type SafeLeadRow } from "@/components/cockpit/types";
 
-type QueueFilter = "ALL" | "SLA_BREACH" | "MINORS" | "NEW" | "COUNSELLING";
+type QueueFilter =
+  | "ALL"
+  | "ONLINE"
+  | "SLA_BREACH"
+  | "MINORS"
+  | "NEW"
+  | "COUNSELLING";
 
 interface LeadQueuePaneProps {
   leads: SafeLeadRow[];
@@ -32,16 +38,23 @@ export function LeadQueuePane({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<QueueFilter>("ALL");
 
+  const onlineCount = useMemo(
+    () => leads.filter((l) => Boolean(l.isOnlineNow)).length,
+    [leads]
+  );
+
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((lead) => {
       if (q) {
         const matchesText =
           lead.fullName.toLowerCase().includes(q) ||
-          lead.programInterest.toLowerCase().includes(q);
+          lead.programInterest.toLowerCase().includes(q) ||
+          (lead.lastActivity ?? "").toLowerCase().includes(q);
         if (!matchesText) return false;
       }
 
+      if (filter === "ONLINE") return Boolean(lead.isOnlineNow);
       if (filter === "SLA_BREACH") return isSlaBreached(lead);
       if (filter === "MINORS") return lead.isMinor;
       if (filter === "NEW") return lead.stage === "NEW_LEAD";
@@ -51,6 +64,7 @@ export function LeadQueuePane({
   }, [leads, search, filter]);
 
   const filterChips: { id: QueueFilter; label: string }[] = [
+    { id: "ONLINE", label: `Live Online (${onlineCount})` },
     { id: "ALL", label: "All" },
     { id: "SLA_BREACH", label: "SLA Breach" },
     { id: "MINORS", label: "Minors <18" },
@@ -97,25 +111,47 @@ export function LeadQueuePane({
 
         {/* Filter Chips */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          {filterChips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => setFilter(chip.id)}
-              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                filter === chip.id
-                  ? "bg-slate-900 text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {chip.label}
-            </button>
-          ))}
+          {filterChips.map((chip) => {
+            const isOnlineChip = chip.id === "ONLINE";
+            const isActive = filter === chip.id;
+            const glow = isOnlineChip && onlineCount > 0;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setFilter(chip.id)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                  isOnlineChip
+                    ? isActive
+                      ? "bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-300"
+                      : glow
+                        ? "bg-emerald-100 text-emerald-900 border border-emerald-400 shadow-xs ring-1 ring-emerald-300/70 hover:bg-emerald-200"
+                        : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                    : isActive
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {isOnlineChip && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isActive
+                        ? "bg-white animate-pulse"
+                        : glow
+                          ? "bg-emerald-600 animate-pulse"
+                          : "bg-emerald-400"
+                    }`}
+                  />
+                )}
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Scrollable Lead Cards */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 max-h-80 lg:max-h-none">
+      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 max-h-80 lg:max-h-none pb-14">
         {filteredLeads.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-500">
             No leads match your current filter.
@@ -123,6 +159,7 @@ export function LeadQueuePane({
         ) : (
           filteredLeads.map((lead) => {
             const active = lead.id === selectedLeadId;
+            const online = Boolean(lead.isOnlineNow);
             const breached = isSlaBreached(lead);
             const stageClass =
               STAGE_BADGE_MAP[lead.stage] ??
@@ -134,11 +171,24 @@ export function LeadQueuePane({
                 type="button"
                 onClick={() => onSelectLead(lead.id)}
                 className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
-                  active
-                    ? "bg-indigo-50/80 border-l-4 border-l-indigo-600"
-                    : "hover:bg-slate-50 border-l-4 border-l-transparent"
+                  online
+                    ? active
+                      ? "border-l-4 border-l-emerald-500 bg-emerald-50/90 ring-1 ring-inset ring-indigo-300"
+                      : "border-l-4 border-l-emerald-500 bg-emerald-50/40 hover:bg-emerald-50/75"
+                    : active
+                      ? "bg-indigo-50/80 border-l-4 border-l-indigo-600"
+                      : "hover:bg-slate-50 border-l-4 border-l-transparent"
                 }`}
               >
+                {online && (
+                  <div className="mb-1.5 flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white shadow-2xs">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-200 animate-pulse" />
+                      ● LIVE ONLINE • WARM
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold text-slate-900 leading-tight">
                     {lead.fullName}
@@ -158,6 +208,13 @@ export function LeadQueuePane({
                     {lead.phoneMasked}
                   </span>
                 </div>
+
+                {online && lead.lastActivity && (
+                  <div className="mt-1.5 flex items-center gap-1 rounded-md bg-emerald-100/80 border border-emerald-200 px-2 py-0.5 text-[10px] font-medium text-emerald-900">
+                    <Zap className="w-3 h-3 text-emerald-600 shrink-0" />
+                    <span className="truncate">{lead.lastActivity}</span>
+                  </div>
+                )}
 
                 <div className="mt-2 flex items-center justify-between gap-1.5 flex-wrap">
                   <div className="flex items-center gap-1 flex-wrap">

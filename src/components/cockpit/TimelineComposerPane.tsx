@@ -19,6 +19,9 @@ import {
   Sparkles,
   Loader2,
   ExternalLink,
+  CalendarClock,
+  MailCheck,
+  Zap,
 } from "lucide-react";
 import {
   ALL_CHANNELS,
@@ -33,6 +36,7 @@ interface TimelineComposerPaneProps {
   interactions: InteractionItem[];
   loadingDossier: boolean;
   insertedDraft?: InsertedDraftPayload | null;
+  switchChannelRequest?: { nonce: number; channel: ChannelType } | null;
   antiExfiltrationHandlers: {
     onCopy: React.ClipboardEventHandler;
     onCut: React.ClipboardEventHandler;
@@ -44,7 +48,8 @@ interface TimelineComposerPaneProps {
     interaction: InteractionItem,
     updatedLead: SafeLeadRow,
     gatewayProvider: string,
-    webChatInviteSent?: boolean
+    webChatInviteSent?: boolean,
+    emailDeliveryMode?: string
   ) => void;
   onError: (title: string, message: string) => void;
 }
@@ -182,6 +187,7 @@ export function TimelineComposerPane({
   interactions,
   loadingDossier,
   insertedDraft,
+  switchChannelRequest,
   antiExfiltrationHandlers,
   onOpenInboundSim,
   onOpenVideoRoom,
@@ -210,7 +216,18 @@ export function TimelineComposerPane({
   const [callSeconds, setCallSeconds] = useState(0);
   const [callDisposition, setCallDisposition] = useState(CALL_DISPOSITIONS[0]);
 
+  const feedContainerRef = useRef<HTMLDivElement | null>(null);
   const feedBottomRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const prevLeadIdRef = useRef<string | null>(null);
+  const prevInteractionIdsRef = useRef<Set<string>>(new Set());
+
+  const handleFeedScroll = () => {
+    const el = feedContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom < 140;
+  };
 
   useEffect(() => {
     const tick = setInterval(() => {
@@ -228,8 +245,38 @@ export function TimelineComposerPane({
   }, [callActive]);
 
   useEffect(() => {
-    feedBottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [interactions.length, lead?.id]);
+    const currentLeadId = lead?.id ?? null;
+    const nextIds = new Set(interactions.map((item) => item.id));
+
+    if (currentLeadId !== prevLeadIdRef.current) {
+      prevLeadIdRef.current = currentLeadId;
+      prevInteractionIdsRef.current = nextIds;
+      isNearBottomRef.current = true;
+      feedBottomRef.current?.scrollIntoView({ behavior: "auto" });
+      return;
+    }
+
+    if (loadingDossier) {
+      prevInteractionIdsRef.current = nextIds;
+      return;
+    }
+
+    const brandNew = interactions.filter(
+      (item) => !prevInteractionIdsRef.current.has(item.id)
+    );
+    prevInteractionIdsRef.current = nextIds;
+
+    if (brandNew.length === 0) return;
+
+    const hasNewInbound = brandNew.some((item) => item.direction === "INBOUND");
+    const hasNewOutbound = brandNew.some(
+      (item) => item.direction === "OUTBOUND"
+    );
+
+    if (hasNewOutbound || (hasNewInbound && isNearBottomRef.current)) {
+      feedBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [interactions, lead?.id, loadingDossier]);
 
   // Reset call timer and template selection if lead changes
   useEffect(() => {
@@ -270,6 +317,12 @@ export function TimelineComposerPane({
       prev === "CALL" || prev === "VIDEO" ? "WHATSAPP" : prev
     );
   }, [insertedDraft]);
+
+  // Switch active composer tab when triggered from Dossier Online-Now quick buttons
+  useEffect(() => {
+    if (!switchChannelRequest) return;
+    setActiveChannel(switchChannelRequest.channel);
+  }, [switchChannelRequest]);
 
   const filteredInteractions = useMemo(() => {
     if (channelFilter === "ALL") return interactions;
@@ -330,7 +383,10 @@ export function TimelineComposerPane({
         data.interaction,
         data.lead,
         data.gatewayReceipt?.provider ?? "VaultEdu-Gateway",
-        Boolean(data.gatewayReceipt?.webChatInviteSent)
+        Boolean(data.gatewayReceipt?.webChatInviteSent),
+        typeof data.gatewayReceipt?.emailDeliveryMode === "string"
+          ? data.gatewayReceipt.emailDeliveryMode
+          : undefined
       );
       setComposerBody("");
       setSelectedWaMeta(null);
@@ -417,7 +473,7 @@ export function TimelineComposerPane({
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Live • 3s
+              Live • 2.5s
             </span>
 
             <button
@@ -467,6 +523,8 @@ export function TimelineComposerPane({
 
       {/* Chronological 7-Channel Timeline Feed (Copy/Right-Click Protected) */}
       <div
+        ref={feedContainerRef}
+        onScroll={handleFeedScroll}
         {...antiExfiltrationHandlers}
         className="flex-1 overflow-y-auto p-4 space-y-3"
       >
@@ -485,10 +543,135 @@ export function TimelineComposerPane({
             const chMeta = CHANNEL_STYLE_MAP[item.channel];
             const Icon = chMeta.icon;
             const meta = (item.metadata ?? {}) as Record<string, unknown>;
+            const metaType =
+              typeof meta.type === "string" ? meta.type : "";
+            const isPortalActivity =
+              metaType === "PORTAL_ACTIVITY" ||
+              (item.direction === "INBOUND" &&
+                item.bodyRedacted.startsWith("[Portal Activity]"));
+            const isMeetingEvent =
+              metaType === "MEETING_SCHEDULED" ||
+              metaType === "MEETING_REMINDER";
+            const isLiveSmtpEmail =
+              item.channel === "EMAIL" &&
+              meta.emailDeliveryMode === "LIVE_SMTP_GMAIL";
             const joinUrl =
               typeof meta.joinUrl === "string" ? meta.joinUrl : null;
             const videoRoomId =
-              typeof meta.videoRoomId === "string" ? meta.videoRoomId : "room";
+              typeof meta.videoRoomId === "string"
+                ? meta.videoRoomId
+                : typeof meta.meetingId === "string"
+                  ? `mtg-${meta.meetingId.slice(-6)}`
+                  : "room";
+
+            if (isPortalActivity) {
+              const activityLabel = item.bodyRedacted.replace(
+                /^\[Portal Activity\]\s*/i,
+                ""
+              );
+              return (
+                <div key={item.id} className="flex justify-start">
+                  <div className="max-w-[85%] rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 to-emerald-50/70 px-3.5 py-2.5 shadow-xs flex items-center gap-2.5">
+                    <div className="p-1.5 rounded-lg bg-amber-500/20 text-amber-700 shrink-0">
+                      <Zap className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 leading-snug">
+                        ⚡ Portal Activity:{" "}
+                        <span className="font-semibold text-amber-950">
+                          {activityLabel}
+                        </span>
+                      </p>
+                      <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                        LIVE SIGNAL •{" "}
+                        {new Date(item.createdAt).toLocaleString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: "Asia/Kolkata",
+                        })}{" "}
+                        IST
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            if (isMeetingEvent) {
+              const mtgWhen =
+                typeof meta.scheduledAt === "string"
+                  ? new Date(meta.scheduledAt).toLocaleString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: true,
+                      timeZone: "Asia/Kolkata",
+                    })
+                  : null;
+              return (
+                <div key={item.id} className="flex justify-end">
+                  <div className="max-w-[85%] sm:max-w-[78%] rounded-2xl border-2 border-indigo-200 bg-indigo-50/90 p-3.5 shadow-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">
+                          <CalendarClock className="w-3 h-3" />
+                          {metaType === "MEETING_REMINDER"
+                            ? "Meeting Reminder"
+                            : "Meeting Scheduled"}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${chMeta.badge}`}
+                        >
+                          <Icon className="w-3 h-3" />
+                          {chMeta.label}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-indigo-700/80 font-mono">
+                        {new Date(item.createdAt).toLocaleString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: "Asia/Kolkata",
+                        })}{" "}
+                        IST
+                      </span>
+                    </div>
+
+                    <p className="text-xs sm:text-sm font-medium text-slate-900 leading-relaxed">
+                      {renderRedactedBody(item.bodyRedacted)}
+                    </p>
+
+                    <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+                      {mtgWhen && (
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-900 font-semibold">
+                          Slot: {mtgWhen} IST
+                        </span>
+                      )}
+                      {isLiveSmtpEmail && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">
+                          <MailCheck className="w-3 h-3" />
+                          Delivered to Real Inbox (Masked)
+                        </span>
+                      )}
+                      {joinUrl && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenVideoRoom(joinUrl, videoRoomId)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          Join Video Room
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
 
             return (
               <div
@@ -576,6 +759,12 @@ export function TimelineComposerPane({
                         {typeof meta.estimatedCostInr === "number"
                           ? ` • ₹${meta.estimatedCostInr}`
                           : ""}
+                      </span>
+                    )}
+                    {isLiveSmtpEmail && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">
+                        <MailCheck className="w-3 h-3" />
+                        Delivered to Real Inbox (Masked)
                       </span>
                     )}
                     {typeof meta.gatewayProvider === "string" && (
@@ -675,9 +864,25 @@ export function TimelineComposerPane({
                       Dial Masked Number
                     </button>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-xs font-mono font-bold">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 px-2.5 py-1 text-xs font-mono font-bold">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex items-end gap-[2px] h-3"
+                        >
+                          {[0, 150, 300, 450].map((delay) => (
+                            <span
+                              key={delay}
+                              className="vaultedu-eq-bar w-[2.5px] h-full rounded-full bg-emerald-600"
+                              style={{
+                                animationDelay: `${delay}ms`,
+                                animationPlayState: callMuted
+                                  ? "paused"
+                                  : "running",
+                              }}
+                            />
+                          ))}
+                        </span>
                         {formatDuration(callSeconds)}
                       </span>
                       <button
@@ -707,6 +912,14 @@ export function TimelineComposerPane({
                     </div>
                   )}
                 </div>
+
+                {callActive && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
+                    <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                    Simulated Audio Leg • Real Server AES-256, DPDP &amp;
+                    SHA-256 Pipeline
+                  </div>
+                )}
 
                 <div className="grid sm:grid-cols-3 gap-2">
                   <select

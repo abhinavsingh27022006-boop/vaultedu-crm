@@ -47,6 +47,7 @@ export async function POST(req: Request) {
       id: gate.user.id,
       email: gate.user.email,
       role: gate.user.role,
+      name: gate.user.name,
     },
     clientIp: gate.clientIp,
     deviceId: gate.device?.id ?? null,

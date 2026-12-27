@@ -12,6 +12,32 @@ const FORBIDDEN_KEYS = [
   "phoneLookupHash",
 ] as const;
 
+const FORBIDDEN_PASSWORD_KEYS = [
+  "passwordHash",
+  "studentPasswordHash",
+] as const;
+
+function findKeysRecursive(
+  obj: unknown,
+  targetKeys: readonly string[],
+  found = new Set<string>()
+): Set<string> {
+  if (!obj || typeof obj !== "object") return found;
+  if (Array.isArray(obj)) {
+    for (const item of obj) {
+      findKeysRecursive(item, targetKeys, found);
+    }
+    return found;
+  }
+  for (const [key, val] of Object.entries(obj as Record<string, unknown>)) {
+    if (targetKeys.includes(key)) {
+      found.add(key);
+    }
+    findKeysRecursive(val, targetKeys, found);
+  }
+  return found;
+}
+
 const RAW_INDIAN_MOBILE_REGEX = /(?<!\d)[6-9]\d{9}(?!\d)/;
 
 interface CheckResult {
@@ -112,16 +138,23 @@ async function run() {
       headers: { Accept: "application/json" },
     });
     const body = (await res.json()) as Record<string, unknown>;
+    const checks =
+      body.checks && typeof body.checks === "object"
+        ? (body.checks as Record<string, unknown>)
+        : {};
+    const hasLiveSmtp =
+      checks.hasLiveSmtp === true && body.hasLiveSmtp === true;
     const ok =
       res.status === 200 &&
       body.db === "connected" &&
       body.hasEncryptionKey === true &&
       body.hasJwtSecret === true &&
-      body.hasGeminiKey === true;
+      body.hasGeminiKey === true &&
+      hasLiveSmtp;
     record(
       "1. GET /api/health",
       ok,
-      `status=${res.status}, db=${String(body.db)}, hasEncryptionKey=${String(body.hasEncryptionKey)}, hasJwtSecret=${String(body.hasJwtSecret)}, hasGeminiKey=${String(body.hasGeminiKey)}`
+      `status=${res.status}, db=${String(body.db)}, hasEncryptionKey=${String(body.hasEncryptionKey)}, hasJwtSecret=${String(body.hasJwtSecret)}, hasGeminiKey=${String(body.hasGeminiKey)}, hasLiveSmtp=${String(checks.hasLiveSmtp)}`
     );
   } catch (err) {
     record(
@@ -410,6 +443,195 @@ async function run() {
   } catch (err) {
     record(
       "10. GET /api/security/heartbeat (8s kill-switch)",
+      false,
+      err instanceof Error ? err.message : "Network error"
+    );
+  }
+
+  // 11. GET /portal redirect + GET /api/meetings (zero-trust PII check)
+  try {
+    const portalRes = await fetch(`${baseUrl}/portal`, {
+      method: "GET",
+      redirect: "follow",
+    });
+    const landedOnWidget = portalRes.url.includes("/widget");
+
+    const meetingsRes = await fetch(`${baseUrl}/api/meetings`, {
+      method: "GET",
+      headers: {
+        Cookie: jar.toHeader(),
+        Accept: "application/json",
+      },
+    });
+    const meetingsRaw = await meetingsRes.text();
+    const meetingsParsed = JSON.parse(meetingsRaw) as {
+      meetings?: unknown;
+    };
+    const meetingsList = Array.isArray(meetingsParsed.meetings)
+      ? meetingsParsed.meetings
+      : [];
+    const forbiddenFound = Array.from(findForbiddenKeys(meetingsParsed));
+    const hasRawPhone = RAW_INDIAN_MOBILE_REGEX.test(meetingsRaw);
+
+    const ok =
+      portalRes.status === 200 &&
+      landedOnWidget &&
+      meetingsRes.status === 200 &&
+      Array.isArray(meetingsParsed.meetings) &&
+      meetingsList.length >= 5 &&
+      forbiddenFound.length === 0 &&
+      !hasRawPhone;
+
+    record(
+      "11. /portal redirect + GET /api/meetings",
+      ok,
+      `portalStatus=${portalRes.status} (widget=${landedOnWidget}), meetingsStatus=${meetingsRes.status}, count=${meetingsList.length}, forbiddenKeys=[${forbiddenFound.join(",")}], rawIndianMobileFound=${hasRawPhone}`
+    );
+  } catch (err) {
+    record(
+      "11. /portal redirect + GET /api/meetings",
+      false,
+      err instanceof Error ? err.message : "Parse or network error"
+    );
+  }
+
+  // 12. Staff roster zero-leak + live student warm-lead #1 priority over HTTPS
+  try {
+    const govRes = await fetch(`${baseUrl}/api/governance/overview`, {
+      method: "GET",
+      headers: {
+        Cookie: jar.toHeader(),
+        Accept: "application/json",
+      },
+    });
+    const govParsed = (await govRes.json()) as {
+      staffRoster?: unknown;
+    };
+    const staffRoster = Array.isArray(govParsed.staffRoster)
+      ? govParsed.staffRoster
+      : [];
+    const passwordKeysFound = Array.from(
+      findKeysRecursive(govParsed, FORBIDDEN_PASSWORD_KEYS)
+    );
+
+    const smokePhoneSuffix = String(Date.now()).slice(-6);
+    const smokeStartRes = await fetch(`${baseUrl}/api/public/widget/start`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        fullName: "Smoke Test Aspirant",
+        age: 21,
+        phone: `9000${smokePhoneSuffix}`,
+        // Omit email so allowLiveEmail stays false and zero test emails are sent
+        programInterest: "B.Tech CSE",
+        activityEvent: "Downloaded B.Tech CSE Fee Brochure",
+        consentGranted: true,
+      }),
+    });
+    const smokeStartBody = (await smokeStartRes.json()) as {
+      widgetToken?: unknown;
+      leadId?: unknown;
+      isOnlineNow?: unknown;
+      allowLiveEmail?: unknown;
+    };
+    const widgetToken =
+      typeof smokeStartBody.widgetToken === "string"
+        ? smokeStartBody.widgetToken
+        : "";
+    const smokeLeadId =
+      typeof smokeStartBody.leadId === "string" ? smokeStartBody.leadId : "";
+
+    let topLeadOk = false;
+    let topLeadDetail = "skipped";
+    if (smokeLeadId) {
+      const leadsRes = await fetch(`${baseUrl}/api/leads`, {
+        method: "GET",
+        headers: {
+          Cookie: jar.toHeader(),
+          Accept: "application/json",
+        },
+      });
+      const leadsBody = (await leadsRes.json()) as {
+        leads?: Array<{ id?: unknown; isOnlineNow?: unknown }>;
+      };
+      const firstLead = Array.isArray(leadsBody.leads)
+        ? leadsBody.leads[0]
+        : undefined;
+      topLeadOk =
+        leadsRes.status === 200 &&
+        firstLead?.id === smokeLeadId &&
+        firstLead?.isOnlineNow === true;
+      topLeadDetail = `status=${leadsRes.status}, topMatches=${firstLead?.id === smokeLeadId}, topOnline=${String(firstLead?.isOnlineNow)}`;
+    }
+
+    let pingOk = false;
+    let pingDetail = "skipped";
+    if (widgetToken) {
+      const pingRes = await fetch(`${baseUrl}/api/public/widget/ping`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-widget-token": widgetToken,
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ offline: true }),
+      });
+      const pingBody = (await pingRes.json()) as { isOnlineNow?: unknown };
+      pingOk = pingRes.status === 200 && pingBody.isOnlineNow === false;
+      pingDetail = `status=${pingRes.status}, isOnlineNow=${String(pingBody.isOnlineNow)}`;
+    }
+
+    let interactionsOk = false;
+    let interactionsDetail = "skipped";
+    if (smokeLeadId) {
+      const int1 = await fetch(
+        `${baseUrl}/api/leads/${encodeURIComponent(smokeLeadId)}/interactions`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: jar.toHeader(),
+            Accept: "application/json",
+          },
+        }
+      );
+      const int2 = await fetch(
+        `${baseUrl}/api/leads/${encodeURIComponent(smokeLeadId)}/interactions`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: jar.toHeader(),
+            Accept: "application/json",
+          },
+        }
+      );
+      interactionsOk = int1.status === 200 && int2.status === 200;
+      interactionsDetail = `poll1=${int1.status}, poll2=${int2.status}`;
+    }
+
+    const ok =
+      govRes.status === 200 &&
+      staffRoster.length >= 5 &&
+      passwordKeysFound.length === 0 &&
+      smokeStartRes.status === 201 &&
+      smokeStartBody.isOnlineNow === true &&
+      smokeStartBody.allowLiveEmail === false &&
+      widgetToken.length > 0 &&
+      smokeLeadId.length > 0 &&
+      topLeadOk &&
+      pingOk &&
+      interactionsOk;
+
+    record(
+      "12. Staff roster zero-leak + live warm-lead priority",
+      ok,
+      `govStatus=${govRes.status}, staff=${staffRoster.length}, passwordKeys=[${passwordKeysFound.join(",")}], startStatus=${smokeStartRes.status} (online=${String(smokeStartBody.isOnlineNow)}, allowLiveEmail=${String(smokeStartBody.allowLiveEmail)}, hasToken=${widgetToken.length > 0}), topLead=[${topLeadDetail}], pingOffline=[${pingDetail}], interactions=[${interactionsDetail}]`
+    );
+  } catch (err) {
+    record(
+      "12. Staff roster zero-leak + live warm-lead priority",
       false,
       err instanceof Error ? err.message : "Network error"
     );

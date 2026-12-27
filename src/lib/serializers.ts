@@ -28,6 +28,11 @@ export interface SafeLeadDTO {
   consentTimestamp: Date;
   consentNoticeVersion: string;
   erasedAt: Date | null;
+  hasStudentAccount: boolean;
+  allowLiveEmail: boolean;
+  lastOnlineAt: string | null;
+  lastActivity: string | null;
+  isOnlineNow: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,9 +50,18 @@ export interface SafeUserDTO {
 
 /**
  * Explicit allowlist serializer for Lead records.
- * NEVER exposes `phoneEncrypted`, `emailEncrypted`, or `phoneLookupHash`.
+ * NEVER exposes `phoneEncrypted`, `emailEncrypted`, `phoneLookupHash`,
+ * `emailLookupHash`, or `studentPasswordHash`.
  */
 export function serializeLeadSafe(lead: Lead): SafeLeadDTO {
+  const lastOnlineMs = lead.lastOnlineAt
+    ? new Date(lead.lastOnlineAt).getTime()
+    : null;
+  const isOnlineNow =
+    lastOnlineMs !== null &&
+    Number.isFinite(lastOnlineMs) &&
+    Date.now() - lastOnlineMs <= 35_000;
+
   return {
     id: lead.id,
     fullName: lead.fullName,
@@ -69,9 +83,39 @@ export function serializeLeadSafe(lead: Lead): SafeLeadDTO {
     consentTimestamp: lead.consentTimestamp,
     consentNoticeVersion: lead.consentNoticeVersion,
     erasedAt: lead.erasedAt,
+    hasStudentAccount: Boolean(lead.studentPasswordHash),
+    allowLiveEmail: Boolean(lead.allowLiveEmail),
+    lastOnlineAt: lead.lastOnlineAt
+      ? new Date(lead.lastOnlineAt).toISOString()
+      : null,
+    lastActivity: lead.lastActivity ?? null,
+    isOnlineNow,
     createdAt: lead.createdAt,
     updatedAt: lead.updatedAt,
   };
+}
+
+/**
+ * Parses the stored `User.specialization` string into a clean list of specialty pills.
+ */
+export function parseSpecialties(specialization: string): string[] {
+  return specialization
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+/**
+ * Formats specialty array back into a normalized comma-separated `User.specialization` string.
+ */
+export function formatSpecialties(
+  specialties: string[],
+  fallback: string = "General"
+): string {
+  const unique = Array.from(
+    new Set(specialties.map((s) => s.trim()).filter((s) => s.length > 0))
+  );
+  return unique.length > 0 ? unique.join(", ") : fallback;
 }
 
 /**

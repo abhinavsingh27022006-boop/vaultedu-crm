@@ -59,18 +59,24 @@ export async function allocateCounsellor(
   const slaDueAt = new Date(Date.now() + slaMinutes * 60_000);
   const normalizedInterest = normalizeSpecToken(programInterest);
 
-  const candidatePool =
-    excludeCounsellorId && counsellors.length > 1
-      ? counsellors.filter((c) => c.id !== excludeCounsellorId)
-      : counsellors;
+  const candidatePool = excludeCounsellorId
+    ? counsellors.filter((c) => c.id !== excludeCounsellorId)
+    : counsellors;
+
+  if (candidatePool.length === 0) {
+    throw new Error("No active counsellors available for lead allocation.");
+  }
 
   const specialists = candidatePool.filter((c) => {
-    const spec = normalizeSpecToken(c.specialization);
-    if (!spec || spec === "all") {
-      return false;
-    }
-    return (
-      normalizedInterest.includes(spec) || spec.includes(normalizedInterest)
+    const tokens = c.specialization
+      .split(",")
+      .map((part) => normalizeSpecToken(part))
+      .filter(
+        (token) => token.length > 0 && token !== "all" && token !== "general"
+      );
+    return tokens.some(
+      (spec) =>
+        normalizedInterest.includes(spec) || spec.includes(normalizedInterest)
     );
   });
 

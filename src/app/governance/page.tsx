@@ -27,6 +27,10 @@ import { AppShell } from "@/components/AppShell";
 import { PerimeterBlockedScreen } from "@/components/PerimeterBlockedScreen";
 import { CsvImportModal } from "@/components/CsvImportModal";
 import { UnitEconomicsSimulator } from "@/components/UnitEconomicsSimulator";
+import {
+  StaffRosterPanel,
+  type StaffRosterRow,
+} from "@/components/governance/StaffRosterPanel";
 import { useToast } from "@/components/ToastProvider";
 import type {
   BlockedState,
@@ -86,6 +90,7 @@ interface GovernanceOverview {
   orgSetting: OrgSettingDTO;
   currentDeviceId: string | null;
   currentIp: string;
+  staffRoster: StaffRosterRow[];
   devices: DeviceRow[];
   ipAllowlist: AllowlistRow[];
   auditLogs: AuditLogRow[];
@@ -214,7 +219,9 @@ export default function GovernancePage() {
 
         if (
           res.status === 403 &&
-          (data.code === "BLOCKED_IP" || data.code === "BLOCKED_DEVICE")
+          (data.code === "BLOCKED_IP" ||
+            data.code === "BLOCKED_DEVICE" ||
+            data.code === "ACCOUNT_SUSPENDED")
         ) {
           setBlocked({
             code: data.code,
@@ -735,6 +742,13 @@ export default function GovernancePage() {
                 </div>
               </div>
             </section>
+
+            {/* Staff Provisioning & Offboarding (Key 1 -> Key 2) */}
+            <StaffRosterPanel
+              staffRoster={overview.staffRoster}
+              currentUserId={user.id}
+              onChanged={() => loadGovernance(true)}
+            />
 
             {/* Registered Office Workstations */}
             <section className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">

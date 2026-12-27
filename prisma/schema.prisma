@@ -70,6 +70,15 @@ enum AuditAction {
   AI_ASSIST
   BLOCKED_COPY_PRINT
   CSV_IMPORT
+  SCHEDULE_MEETING
+  STAFF_PROVISION
+  STAFF_STATUS_CHANGE
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
 }
 
 enum InstitutionMode {
@@ -88,10 +97,11 @@ model User {
   isActive       Boolean            @default(true)
   createdAt      DateTime           @default(now())
 
-  devices       RegisteredDevice[]
-  assignedLeads Lead[]
-  interactions  Interaction[]
-  auditLogs     AuditLog[]
+  devices           RegisteredDevice[]
+  assignedLeads     Lead[]
+  interactions      Interaction[]
+  auditLogs         AuditLog[]
+  scheduledMeetings ScheduledMeeting[]
 }
 
 model RegisteredDevice {
@@ -132,6 +142,11 @@ model Lead {
   phoneLookupHash         String        @unique
   emailEncrypted          String?
   emailMasked             String?
+  emailLookupHash         String?
+  studentPasswordHash     String?
+  allowLiveEmail          Boolean       @default(false)
+  lastOnlineAt            DateTime?
+  lastActivity            String?
   programInterest         String
   campusOrTrack           String
   sourceChannel           ChannelType
@@ -148,12 +163,37 @@ model Lead {
   createdAt               DateTime      @default(now())
   updatedAt               DateTime      @updatedAt
 
-  interactions Interaction[]
-  aiCache      AiCache?
+  interactions      Interaction[]
+  aiCache           AiCache?
+  scheduledMeetings ScheduledMeeting[]
 
   @@index([assignedToId, stage])
   @@index([slaDueAt])
   @@index([consentStatus])
+  @@index([emailLookupHash])
+}
+
+model ScheduledMeeting {
+  id             String        @id @default(cuid())
+  leadId         String
+  lead           Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  counsellorId   String
+  counsellor     User          @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  title          String
+  channel        ChannelType
+  scheduledAt    DateTime
+  durationMins   Int           @default(30)
+  joinUrl        String?
+  location       String?
+  notesRedacted  String?
+  status         MeetingStatus @default(SCHEDULED)
+  reminderSentAt DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([counsellorId, scheduledAt])
+  @@index([leadId, scheduledAt])
+  @@map("scheduled_meetings")
 }
 
 model Interaction {

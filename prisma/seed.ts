@@ -6,8 +6,11 @@ import {
   DeviceStatus,
   InstitutionMode,
   InteractionDirection,
+  MeetingStatus,
   PipelineStage,
   UserRole,
+  type Lead,
+  type User,
 } from "@prisma/client";
 import { prisma } from "../src/lib/prisma";
 import {
@@ -52,6 +55,7 @@ async function main() {
 
   // 1. Clear existing tables in dependency-safe order
   await prisma.aiCache.deleteMany();
+  await prisma.scheduledMeeting.deleteMany();
   await prisma.interaction.deleteMany();
   await prisma.auditLog.deleteMany();
   await prisma.lead.deleteMany();
@@ -674,7 +678,8 @@ async function main() {
   ];
 
   const now = new Date();
-  const createdLeads = [];
+  const createdLeads: Array<{ lead: Lead; spec: LeadSeedSpec; owner: User }> =
+    [];
 
   for (let i = 0; i < leadSpecs.length; i += 1) {
     const spec = leadSpecs[i];
@@ -957,8 +962,96 @@ async function main() {
     });
   }
 
+  // 9. Dynamic Scheduled Meetings (relative to Date.now() so "My Schedule" is always fresh)
+  const findLeadEntry = (fullName: string) =>
+    createdLeads.find((c) => c.spec.fullName === fullName && !c.spec.erased) ??
+    createdLeads.find((c) => !c.lead.isMinor && !c.spec.erased) ??
+    createdLeads[0];
+
+  const snehaEntry = findLeadEntry("Sneha Iyer");
+  const aaravEntry = findLeadEntry("Aarav Mehta");
+  const rheaEntry = findLeadEntry("Rhea Kapoor");
+  const meeraEntry = findLeadEntry("Meera Krishnan");
+  const rohanEntry = findLeadEntry("Rohan Sinha");
+
+  const minuteMs = 60 * 1000;
+  const hourMs = 60 * minuteMs;
+  const baseNowMs = now.getTime();
+
+  const meetingSeeds = [
+    {
+      leadId: snehaEntry.lead.id,
+      counsellorId: priya.id,
+      title: "B.Tech CSE Fee & Scholarship Deep-Dive",
+      channel: ChannelType.VIDEO,
+      scheduledAt: new Date(baseNowMs + 45 * minuteMs),
+      durationMins: 30,
+      joinUrl: "https://meet.jit.si/vaultedu-demo-btech-cse",
+      location: null,
+      notesRedacted:
+        "Live video walkthrough covering tuition slabs, scholarship tiers, and hostel options.",
+      status: MeetingStatus.SCHEDULED,
+    },
+    {
+      leadId: aaravEntry.lead.id,
+      counsellorId: priya.id,
+      title: "MBA Marketing ROI & Placement Call",
+      channel: ChannelType.CALL,
+      scheduledAt: new Date(baseNowMs + 2 * hourMs),
+      durationMins: 20,
+      joinUrl: null,
+      location: null,
+      notesRedacted:
+        "Discuss 2025 placement median, summer internship partners, and EMI schedule.",
+      status: MeetingStatus.SCHEDULED,
+    },
+    {
+      leadId: rheaEntry.lead.id,
+      counsellorId: priya.id,
+      title: "Parent & Student Campus Tour",
+      channel: ChannelType.WALK_IN,
+      scheduledAt: new Date(baseNowMs + 4 * hourMs),
+      durationMins: 45,
+      joinUrl: null,
+      location: "Admissions Wing — Desk 3",
+      notesRedacted:
+        "Guided campus tour with parents covering labs, residence wing, and document checklist.",
+      status: MeetingStatus.SCHEDULED,
+    },
+    {
+      leadId: meeraEntry.lead.id,
+      counsellorId: priya.id,
+      title: "PGP Capstone & Curriculum Walkthrough",
+      channel: ChannelType.VIDEO,
+      scheduledAt: new Date(baseNowMs + 24 * hourMs),
+      durationMins: 30,
+      joinUrl: "https://meet.jit.si/vaultedu-demo-pgp-ds",
+      location: null,
+      notesRedacted:
+        "Review GenAI/MLOps capstone tracks, GPU sandbox access, and cohort schedule.",
+      status: MeetingStatus.SCHEDULED,
+    },
+    {
+      leadId: rohanEntry.lead.id,
+      counsellorId: arjun.id,
+      title: "Initial Eligibility Screening",
+      channel: ChannelType.CALL,
+      scheduledAt: new Date(baseNowMs - 2 * hourMs),
+      durationMins: 15,
+      joinUrl: null,
+      location: null,
+      notesRedacted:
+        "Completed academic eligibility check and confirmed scholarship exam timeline.",
+      status: MeetingStatus.COMPLETED,
+    },
+  ];
+
+  await prisma.scheduledMeeting.createMany({
+    data: meetingSeeds,
+  });
+
   console.log(
-    `Seed complete: 5 users, ${createdLeads.length} leads, ${totalInteractions} interactions.`
+    `Seed complete: 5 users, ${createdLeads.length} leads, ${totalInteractions} interactions, ${meetingSeeds.length} scheduled meetings.`
   );
 }
 

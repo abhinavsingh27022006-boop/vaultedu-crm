@@ -76,6 +76,16 @@ export function hashPhoneLookup(rawPhone: string): string {
 }
 
 /**
+ * Computes a deterministic HMAC-SHA256 lookup hash of a lowercased, trimmed email
+ * for student account login/deduplication without storing plaintext email.
+ */
+export function hashEmailLookup(email: string): string {
+  const key = getEncryptionKey();
+  const normalized = email.trim().toLowerCase();
+  return crypto.createHmac("sha256", key).update(normalized, "utf8").digest("hex");
+}
+
+/**
  * Masks an Indian phone number, preserving only the last 4 digits (e.g. `+91-XXXXXX4821`).
  */
 export function maskPhone(rawPhone: string): string {

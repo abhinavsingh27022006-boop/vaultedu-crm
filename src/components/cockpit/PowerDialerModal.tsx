@@ -11,9 +11,11 @@ import {
   PhoneCall,
   PhoneOff,
   ShieldAlert,
+  ShieldCheck,
   SkipForward,
   Sparkles,
   X,
+  Zap,
 } from "lucide-react";
 import {
   STAGE_BADGE_MAP,
@@ -85,6 +87,9 @@ function computeNextStage(
 }
 
 function getPriorityRank(lead: SafeLeadRow, nowMs: number): number {
+  // Warm online leads ALWAYS take #1 top priority above SLA breaches
+  if (lead.isOnlineNow) return -1;
+
   const isBreached =
     lead.stage === "NEW_LEAD" &&
     !lead.firstContactedAt &&
@@ -448,6 +453,20 @@ export function PowerDialerModal({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
+              {liveLead.isOnlineNow && (
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-200 animate-pulse" />
+                    ● LIVE ONLINE • WARM
+                  </span>
+                  {liveLead.lastActivity && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-900 max-w-xs truncate">
+                      <Zap className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span className="truncate">{liveLead.lastActivity}</span>
+                    </span>
+                  )}
+                </div>
+              )}
               <h2 className="text-lg font-bold text-slate-900">
                 {liveLead.fullName}
               </h2>
@@ -640,42 +659,66 @@ export function PowerDialerModal({
                   Dial Masked Number (Server-Resolved)
                 </button>
               ) : (
-                <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-50 px-5 py-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
-                        Live Call Connected
-                      </p>
-                      <p className="font-mono text-2xl font-bold text-emerald-950">
-                        {formatTimer(callSeconds)}
-                      </p>
+                <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-50 px-5 py-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex items-end gap-[3px] h-6"
+                      >
+                        {[0, 150, 300, 450].map((delay) => (
+                          <span
+                            key={delay}
+                            className="vaultedu-eq-bar w-[3.5px] h-full rounded-full bg-emerald-600"
+                            style={{
+                              animationDelay: `${delay}ms`,
+                              animationPlayState: callMuted
+                                ? "paused"
+                                : "running",
+                            }}
+                          />
+                        ))}
+                      </span>
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                          Live Call Connected
+                        </p>
+                        <p className="font-mono text-2xl font-bold text-emerald-950">
+                          {formatTimer(callSeconds)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCallMuted((m) => !m)}
+                        title={callMuted ? "Unmute" : "Mute"}
+                        className={`p-2.5 rounded-xl border cursor-pointer ${
+                          callMuted
+                            ? "bg-amber-100 border-amber-300 text-amber-900"
+                            : "bg-white border-emerald-200 text-emerald-800"
+                        }`}
+                      >
+                        {callMuted ? (
+                          <MicOff className="w-4 h-4" />
+                        ) : (
+                          <Mic className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCallActive(false)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-3.5 py-2.5 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <PhoneOff className="w-4 h-4" />
+                        End
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCallMuted((m) => !m)}
-                      className={`p-2.5 rounded-xl border cursor-pointer ${
-                        callMuted
-                          ? "bg-amber-100 border-amber-300 text-amber-900"
-                          : "bg-white border-emerald-200 text-emerald-800"
-                      }`}
-                    >
-                      {callMuted ? (
-                        <MicOff className="w-4 h-4" />
-                      ) : (
-                        <Mic className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCallActive(false)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-3.5 py-2.5 text-xs font-bold text-white cursor-pointer"
-                    >
-                      <PhoneOff className="w-4 h-4" />
-                      End
-                    </button>
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/80 border border-emerald-300 px-2.5 py-1 text-[10px] font-semibold text-emerald-900">
+                    <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                    Simulated Audio Leg • Real Server AES-256, DPDP &amp;
+                    SHA-256 Pipeline
                   </div>
                 </div>
               )}

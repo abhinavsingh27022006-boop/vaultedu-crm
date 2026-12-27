@@ -81,44 +81,109 @@ export async function GET(req: Request) {
     ];
   }
 
-  const [leads, total] = await Promise.all([
-    prisma.lead.findMany({
+  const nowMs = Date.now();
+  const onlineCutoff = new Date(nowMs - 35_000);
+  const onlineWhere: Prisma.LeadWhereInput = {
+    AND: [where, { lastOnlineAt: { gte: onlineCutoff } }],
+  };
+  const offlineWhere: Prisma.LeadWhereInput = {
+    AND: [
       where,
-      skip: (page - 1) * limit,
-      take: limit,
-      orderBy: [{ slaDueAt: "asc" }, { createdAt: "desc" }],
-      include: {
-        assignedTo: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-          },
-        },
-        _count: {
-          select: { interactions: true },
-        },
-        interactions: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: {
-            createdAt: true,
-            channel: true,
-          },
-        },
+      {
+        OR: [{ lastOnlineAt: null }, { lastOnlineAt: { lt: onlineCutoff } }],
       },
-    }),
+    ],
+  };
+
+  const leadInclude = {
+    assignedTo: {
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+      },
+    },
+    _count: {
+      select: { interactions: true },
+    },
+    interactions: {
+      orderBy: { createdAt: "desc" as const },
+      take: 1,
+      select: {
+        createdAt: true,
+        channel: true,
+      },
+    },
+  };
+
+  const offset = (page - 1) * limit;
+  const [total, onlineCount] = await Promise.all([
     prisma.lead.count({ where }),
+    prisma.lead.count({ where: onlineWhere }),
   ]);
 
-  const safeLeads = leads.map((lead) => ({
-    ...serializeLeadSafe(lead),
-    assignedTo: lead.assignedTo,
-    interactionCount: lead._count.interactions,
-    lastInteractionAt: lead.interactions[0]?.createdAt ?? null,
-    lastInteractionChannel: lead.interactions[0]?.channel ?? null,
-  }));
+  const onlineSkip = Math.min(offset, onlineCount);
+  const onlineTake = Math.max(0, Math.min(limit, onlineCount - onlineSkip));
+  const offlineSkip = Math.max(0, offset - onlineCount);
+  const offlineTake = Math.max(0, limit - onlineTake);
+
+  const [onlineLeads, offlineLeads] = await Promise.all([
+    onlineTake > 0
+      ? prisma.lead.findMany({
+          where: onlineWhere,
+          skip: onlineSkip,
+          take: onlineTake,
+          orderBy: [{ lastOnlineAt: "desc" }, { updatedAt: "desc" }],
+          include: leadInclude,
+        })
+      : Promise.resolve([]),
+    offlineTake > 0
+      ? prisma.lead.findMany({
+          where: offlineWhere,
+          skip: offlineSkip,
+          take: offlineTake,
+          orderBy: [{ slaDueAt: "asc" }, { updatedAt: "desc" }],
+          include: leadInclude,
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const leads = [...onlineLeads, ...offlineLeads];
+
+  const safeLeads = leads
+    .map((lead) => ({
+      ...serializeLeadSafe(lead),
+      assignedTo: lead.assignedTo,
+      interactionCount: lead._count.interactions,
+      lastInteractionAt: lead.interactions[0]?.createdAt ?? null,
+      lastInteractionChannel: lead.interactions[0]?.channel ?? null,
+    }))
+    .sort((a, b) => {
+      // 1. Warm Online Leads ALWAYS first (lastOnlineAt desc)
+      if (a.isOnlineNow !== b.isOnlineNow) {
+        return a.isOnlineNow ? -1 : 1;
+      }
+      if (a.isOnlineNow && b.isOnlineNow) {
+        const aOnline = a.lastOnlineAt ? new Date(a.lastOnlineAt).getTime() : 0;
+        const bOnline = b.lastOnlineAt ? new Date(b.lastOnlineAt).getTime() : 0;
+        if (bOnline !== aOnline) return bOnline - aOnline;
+      }
+      // 2. SLA-breached leads next
+      const aBreached =
+        a.stage === PipelineStage.NEW_LEAD &&
+        !a.firstContactedAt &&
+        new Date(a.slaDueAt).getTime() < nowMs;
+      const bBreached =
+        b.stage === PipelineStage.NEW_LEAD &&
+        !b.firstContactedAt &&
+        new Date(b.slaDueAt).getTime() < nowMs;
+      if (aBreached !== bBreached) {
+        return aBreached ? -1 : 1;
+      }
+      // 3. updatedAt desc
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+    });
 
   return NextResponse.json({
     leads: safeLeads,

@@ -49,6 +49,12 @@ export type PerimeterFailure =
   | {
       ok: false;
       status: 403;
+      code: "ACCOUNT_SUSPENDED";
+      message: string;
+    }
+  | {
+      ok: false;
+      status: 403;
       code: "FORBIDDEN_ROLE";
       message: string;
     };
@@ -133,10 +139,7 @@ export async function evaluatePerimeterStatus(req: Request) {
   };
 }
 
-/**
- * Authenticates the `vaultedu_session` JWT cookie and returns the active `User`, or `null`.
- */
-export async function authenticateSession(req: Request): Promise<User | null> {
+async function resolveSessionUser(req: Request): Promise<User | null> {
   const cookies = parseCookies(req);
   const sessionToken = cookies[SESSION_COOKIE];
   const session = sessionToken ? await verifySessionToken(sessionToken) : null;
@@ -144,9 +147,16 @@ export async function authenticateSession(req: Request): Promise<User | null> {
     return null;
   }
 
-  const user = await prisma.user.findUnique({
+  return prisma.user.findUnique({
     where: { id: session.userId },
   });
+}
+
+/**
+ * Authenticates the `vaultedu_session` JWT cookie and returns the active `User`, or `null`.
+ */
+export async function authenticateSession(req: Request): Promise<User | null> {
+  const user = await resolveSessionUser(req);
   if (!user || !user.isActive) {
     return null;
   }
@@ -156,7 +166,7 @@ export async function authenticateSession(req: Request): Promise<User | null> {
 
 /**
  * Centralized zero-trust perimeter gate verifying:
- * 1. Valid JWT session & active user
+ * 1. Valid JWT session & active (non-suspended) user
  * 2. Active Office IP allowlist (when `enforceIpLock` is enabled)
  * 3. Approved registered workstation token (when `enforceDeviceLock` is enabled)
  * 4. Optional RBAC role check
@@ -168,13 +178,25 @@ export async function enforcePerimeter(
   const cookies = parseCookies(req);
   const { effectiveIp, isSimulatedHomeIp } = resolveEffectiveIp(req, cookies);
 
-  const user = await authenticateSession(req);
+  const user = await resolveSessionUser(req);
   if (!user) {
     return {
       ok: false,
       status: 401,
       code: "UNAUTHENTICATED",
       message: "Authentication required.",
+    };
+  }
+
+  if (user.isActive === false) {
+    console.warn(
+      `[SECURITY] Blocked request from suspended staff account ${user.email} (${user.id}) at IP ${effectiveIp}`
+    );
+    return {
+      ok: false,
+      status: 403,
+      code: "ACCOUNT_SUSPENDED",
+      message: "This staff account has been suspended by Management.",
     };
   }
 

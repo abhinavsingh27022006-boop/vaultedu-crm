@@ -8,3 +8,17 @@ body {
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
+
+@keyframes vaultedu-eq {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.vaultedu-eq-bar {
+  transform-origin: bottom;
+  animation: vaultedu-eq 0.9s ease-in-out infinite;
+}

@@ -1,11 +1,23 @@
 import { NextResponse } from "next/server";
-import { AuditAction, ConsentStatus, UserRole } from "@prisma/client";
+import {
+  AuditAction,
+  ConsentStatus,
+  DeviceStatus,
+  PipelineStage,
+  UserRole,
+} from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { enforcePerimeter, perimeterErrorResponse } from "@/lib/perimeter";
-import { serializeLeadSafe } from "@/lib/serializers";
+import { parseSpecialties, serializeLeadSafe } from "@/lib/serializers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const ROLE_SORT_ORDER: Record<UserRole, number> = {
+  [UserRole.MANAGER]: 0,
+  [UserRole.TEAM_LEAD]: 1,
+  [UserRole.COUNSELLOR]: 2,
+};
 
 export async function GET(req: Request) {
   const gate = await enforcePerimeter(req, {
@@ -16,6 +28,7 @@ export async function GET(req: Request) {
   }
 
   const [
+    staffUsers,
     devices,
     ipAllowlist,
     auditLogs,
@@ -31,6 +44,35 @@ export async function GET(req: Request) {
     redactionAgg,
     dpdpLeadsRaw,
   ] = await Promise.all([
+    prisma.user.findMany({
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        isActive: true,
+        specialization: true,
+        maxActiveLeads: true,
+        createdAt: true,
+        _count: {
+          select: {
+            assignedLeads: {
+              where: {
+                consentStatus: { not: ConsentStatus.ERASED },
+                stage: {
+                  notIn: [PipelineStage.ENROLLED, PipelineStage.LOST],
+                },
+              },
+            },
+            devices: true,
+          },
+        },
+        devices: {
+          where: { status: DeviceStatus.APPROVED },
+          select: { id: true },
+        },
+      },
+    }),
     prisma.registeredDevice.findMany({
       orderBy: { createdAt: "desc" },
       select: {
@@ -108,10 +150,35 @@ export async function GET(req: Request) {
   const minorsLocked = Math.max(0, minorsTotal - minorsVerified);
   const totalInlinePiiRedactions = redactionAgg._sum.piiRedactedCount ?? 0;
 
+  const staffRoster = staffUsers
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      isActive: u.isActive,
+      specialization: u.specialization,
+      specialties: parseSpecialties(u.specialization),
+      maxActiveLeads: u.maxActiveLeads,
+      openLeadCount: u._count.assignedLeads,
+      approvedDeviceCount: u.devices.length,
+      totalDeviceCount: u._count.devices,
+      createdAt: u.createdAt,
+    }))
+    .sort((a, b) => {
+      const roleDiff =
+        (ROLE_SORT_ORDER[a.role] ?? 99) - (ROLE_SORT_ORDER[b.role] ?? 99);
+      if (roleDiff !== 0) {
+        return roleDiff;
+      }
+      return a.name.localeCompare(b.name);
+    });
+
   return NextResponse.json({
     orgSetting: gate.orgSetting,
     currentDeviceId: gate.device?.id ?? null,
     currentIp: gate.clientIp,
+    staffRoster,
     devices,
     ipAllowlist,
     auditLogs,

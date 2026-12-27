@@ -43,10 +43,20 @@ export async function POST(req: Request) {
   const email = parsed.data.email.trim().toLowerCase();
   const user = await prisma.user.findUnique({ where: { email } });
 
-  if (!user || !user.isActive || !verifyPassword(parsed.data.password, user.passwordHash)) {
+  if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
     return NextResponse.json(
       { code: "INVALID_CREDENTIALS", message: "Invalid email or password." },
       { status: 401 }
+    );
+  }
+
+  if (user.isActive === false) {
+    return NextResponse.json(
+      {
+        code: "ACCOUNT_SUSPENDED",
+        message: "This staff account has been suspended by Management.",
+      },
+      { status: 403 }
     );
   }
 

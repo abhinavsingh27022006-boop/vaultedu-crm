@@ -14,6 +14,12 @@ import { decryptPII } from "@/lib/crypto";
 import { scrubInlinePII } from "@/lib/pii-scrubber";
 import { writeAuditLog } from "@/lib/audit";
 import { type SafeLeadDTO, serializeLeadSafe } from "@/lib/serializers";
+import {
+  buildBrandedEmailHtml,
+  type EmailDeliveryMode,
+  escapeHtml,
+  sendRealEmailIfPermitted,
+} from "@/lib/mailer";
 
 export interface ChannelAdapterInfo {
   provider: string;
@@ -77,6 +83,7 @@ export type SendOutboundResult =
         maskedTarget: string;
         piiRedactedCount: number;
         webChatInviteSent: boolean;
+        emailDeliveryMode?: EmailDeliveryMode;
       };
     }
   | GatewayErrorResult;
@@ -100,7 +107,7 @@ function generateGatewayMessageId(channel: ChannelType): string {
  */
 export async function sendOutboundViaGateway(params: {
   leadId: string;
-  actor: { id: string; email: string; role: UserRole };
+  actor: { id: string; email: string; role: UserRole; name?: string };
   clientIp: string;
   deviceId?: string | null;
   channel: ChannelType;
@@ -109,6 +116,11 @@ export async function sendOutboundViaGateway(params: {
 }): Promise<SendOutboundResult> {
   const lead = await prisma.lead.findUnique({
     where: { id: params.leadId },
+    include: {
+      assignedTo: {
+        select: { name: true },
+      },
+    },
   });
 
   if (!lead) {
@@ -208,6 +220,44 @@ export async function sendOutboundViaGateway(params: {
 
   const scrubbed = scrubInlinePII(params.body);
 
+  let emailDeliveryMode: EmailDeliveryMode | undefined;
+  if (params.channel === ChannelType.EMAIL) {
+    const counsellorName =
+      params.actor.name?.trim() ||
+      lead.assignedTo?.name ||
+      "VaultEdu Admissions Counsellor";
+    const subjectLine =
+      typeof extraMeta.subject === "string" && extraMeta.subject.trim()
+        ? extraMeta.subject.trim()
+        : `Update on your ${lead.programInterest} Enquiry — VaultEdu`;
+    const htmlBody = buildBrandedEmailHtml({
+      heading: "Message from Your Admissions Counsellor",
+      studentName: lead.fullName,
+      counsellorName,
+      programInterest: lead.programInterest,
+      bodyHtml: `<p style="margin:0;white-space:pre-line;">${escapeHtml(scrubbed.redactedText)}</p>`,
+    });
+    const textBody = [
+      `Hello ${lead.fullName},`,
+      "",
+      `Program: ${lead.programInterest}`,
+      `Counsellor: ${counsellorName}`,
+      "",
+      scrubbed.redactedText,
+      "",
+      "Sent via VaultEdu Zero-Trust Gateway — your email address remained masked to staff.",
+    ].join("\n");
+
+    const emailResult = await sendRealEmailIfPermitted({
+      toEmailEncrypted: lead.emailEncrypted,
+      allowLiveEmail: lead.allowLiveEmail,
+      subject: subjectLine,
+      textBody,
+      htmlBody,
+    });
+    emailDeliveryMode = emailResult.deliveredVia;
+  }
+
   const mergedMetadata = {
     ...extraMeta,
     gatewayProvider: adapter.provider,
@@ -215,6 +265,7 @@ export async function sendOutboundViaGateway(params: {
     gatewayMessageId,
     deliveryStatus: "DELIVERED",
     maskedTarget,
+    ...(emailDeliveryMode ? { emailDeliveryMode } : {}),
   } as Prisma.InputJsonObject;
 
   const now = new Date();
@@ -313,6 +364,7 @@ export async function sendOutboundViaGateway(params: {
       maskedTarget,
       piiRedactedCount: scrubbed.redactionCount,
       webChatInviteSent,
+      ...(emailDeliveryMode ? { emailDeliveryMode } : {}),
     },
   };
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isLiveSmtpConfigured } from "@/lib/mailer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export async function GET() {
   );
   const hasJwtSecret = Boolean(process.env.JWT_SECRET);
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY);
+  const hasLiveSmtp = isLiveSmtpConfigured();
   const demoMode = process.env.DEMO_MODE !== "false";
 
   let db: "connected" | "disconnected" = "disconnected";
@@ -39,12 +41,14 @@ export async function GET() {
       hasEncryptionKey,
       hasJwtSecret,
       hasGeminiKey,
+      hasLiveSmtp,
       demoMode,
     },
     hasDatabaseUrl,
     hasEncryptionKey,
     hasJwtSecret,
     hasGeminiKey,
+    hasLiveSmtp,
     demoMode,
     timestamp: new Date().toISOString(),
   };

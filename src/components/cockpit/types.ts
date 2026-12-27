@@ -58,6 +58,11 @@ export interface SafeLeadRow {
   consentTimestamp: string;
   consentNoticeVersion: string;
   erasedAt: string | null;
+  hasStudentAccount?: boolean;
+  allowLiveEmail?: boolean;
+  lastOnlineAt?: string | null;
+  lastActivity?: string | null;
+  isOnlineNow?: boolean;
   createdAt: string;
   updatedAt: string;
   interactionCount?: number;
@@ -88,7 +93,7 @@ export interface InteractionItem {
 }
 
 export interface BlockedState {
-  code: "BLOCKED_IP" | "BLOCKED_DEVICE";
+  code: "BLOCKED_IP" | "BLOCKED_DEVICE" | "ACCOUNT_SUSPENDED";
   detectedIp: string;
   deviceStatus?: string;
   isSimulatedHomeIp?: boolean;
@@ -154,4 +159,60 @@ export interface LastAuditEntry {
   recordHash: string;
   action: string;
   createdAt: string;
+}
+
+export type MeetingChannel = "VIDEO" | "CALL" | "WALK_IN";
+
+export type MeetingStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED";
+
+export interface ScheduledMeetingItem {
+  id: string;
+  leadId: string;
+  counsellorId: string;
+  title: string;
+  channel: MeetingChannel;
+  scheduledAt: string;
+  durationMins: number;
+  joinUrl: string | null;
+  location: string | null;
+  notesRedacted: string | null;
+  status: MeetingStatus;
+  reminderSentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lead: {
+    id: string;
+    fullName: string;
+    phoneMasked: string;
+    emailMasked: string | null;
+    programInterest: string;
+    isOnlineNow: boolean;
+    isMinor?: boolean;
+    guardianConsentVerified?: boolean;
+  };
+  counsellor: {
+    id: string;
+    name: string;
+    role: string;
+  };
+}
+
+export interface WidgetUpcomingMeeting {
+  id: string;
+  title: string;
+  channel: MeetingChannel;
+  scheduledAt: string;
+  durationMins: number;
+  joinUrl: string | null;
+  location: string | null;
+  status: MeetingStatus;
+  counsellor?: {
+    name: string;
+  } | null;
+}
+
+export interface MeetingDispatchNotifications {
+  webChatSent: boolean;
+  emailDeliveryMode: string;
+  whatsappReceiptLogged: boolean;
 }

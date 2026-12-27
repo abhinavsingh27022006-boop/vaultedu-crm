@@ -15,6 +15,8 @@
     "verify:sprint3a": "tsx scripts/verify-sprint3a.ts",
     "verify:sprint4": "tsx scripts/verify-sprint4.ts",
     "verify:upgrade-a": "tsx scripts/verify-upgrade-a.ts",
+    "verify:v3a": "tsx scripts/verify-v3a.ts",
+    "verify:v3c": "tsx scripts/verify-v3c.ts",
     "verify:live": "tsx scripts/verify-live.ts"
   },
   "prisma": {
@@ -27,6 +29,7 @@
     "jose": "^6.3.1",
     "lucide-react": "^0.511.0",
     "next": "^15.3.0",
+    "nodemailer": "^11.4.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwind-merge": "^3.2.0",
@@ -35,6 +38,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^22.15.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "dotenv": "^16.5.0",

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 interface PerimeterBlockedScreenProps {
-  code: "BLOCKED_IP" | "BLOCKED_DEVICE";
+  code: "BLOCKED_IP" | "BLOCKED_DEVICE" | "ACCOUNT_SUSPENDED";
   detectedIp: string;
   deviceStatus?: string;
   isSimulatedHomeIp?: boolean;
@@ -35,6 +35,7 @@ export function PerimeterBlockedScreen({
   const [error, setError] = useState<string | null>(null);
 
   const isIpBlock = code === "BLOCKED_IP";
+  const isSuspended = code === "ACCOUNT_SUSPENDED";
 
   async function handleReturnToOfficeNetwork() {
     setBusy(true);
@@ -97,9 +98,11 @@ export function PerimeterBlockedScreen({
                 Zero-Trust Perimeter Lockout
               </div>
               <h1 className="text-xl font-bold text-white mt-0.5">
-                {isIpBlock
-                  ? "Unrecognized Network Location Blocked"
-                  : "Unapproved Workstation Blocked"}
+                {isSuspended
+                  ? "Staff Account Suspended by Management"
+                  : isIpBlock
+                    ? "Unrecognized Network Location Blocked"
+                    : "Unapproved Workstation Blocked"}
               </h1>
             </div>
           </div>
@@ -112,9 +115,11 @@ export function PerimeterBlockedScreen({
         <div className="p-6 space-y-6">
           <p className="text-sm text-slate-300 leading-relaxed">
             {message ??
-              (isIpBlock
-                ? "Access denied. Only registered office networks can access student data."
-                : "Access denied. This device is not an approved office workstation.")}
+              (isSuspended
+                ? "This staff account has been suspended by Management. Active sessions are terminated immediately."
+                : isIpBlock
+                  ? "Access denied. Only registered office networks can access student data."
+                  : "Access denied. This device is not an approved office workstation.")}
           </p>
 
           {/* Real Security Telemetry Grid */}
@@ -151,8 +156,18 @@ export function PerimeterBlockedScreen({
           <div className="flex items-center gap-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 px-4 py-3 text-xs text-emerald-200">
             <FileWarning className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              Security incident has been cryptographically recorded in the
-              immutable SHA-256 Audit Ledger (<code>{code}</code>).
+              {isSuspended ? (
+                <>
+                  This suspension event is cryptographically recorded in the
+                  immutable SHA-256 Audit Ledger (
+                  <code>STAFF_STATUS_CHANGE</code>).
+                </>
+              ) : (
+                <>
+                  Security incident has been cryptographically recorded in the
+                  immutable SHA-256 Audit Ledger (<code>{code}</code>).
+                </>
+              )}
             </span>
           </div>
 
@@ -166,44 +181,57 @@ export function PerimeterBlockedScreen({
           <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/40 p-5 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
               <KeyRound className="w-4 h-4" />
-              Hackathon Judge Sandbox Action
+              {isSuspended
+                ? "Zero-Trust Offboarding Kill-Switch"
+                : "Hackathon Judge Sandbox Action"}
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              {isSimulatedHomeIp
-                ? "You are currently simulating an unauthorized residential IP (49.36.122.18). Disable the simulation to return to your allowlisted office network."
-                : "Running from your own laptop or browser? Enroll this browser as an approved office workstation and whitelist your current IP in the database."}
+              {isSuspended
+                ? "Your session was terminated automatically by the 8-second heartbeat kill-switch. Contact Management in /governance to reactivate this account."
+                : isSimulatedHomeIp
+                  ? "You are currently simulating an unauthorized residential IP (49.36.122.18). Disable the simulation to return to your allowlisted office network."
+                  : "Running from your own laptop or browser? Enroll this browser as an approved office workstation and whitelist your current IP in the database."}
             </p>
 
+            {code === "BLOCKED_DEVICE" && (
+              <p className="rounded-lg border border-indigo-400/30 bg-indigo-950/60 px-3 py-2 text-[11px] text-indigo-200 leading-relaxed">
+                Zero-Trust Binding: Each workstation token is bound strictly to
+                one staff account—enrolling here registers this browser
+                specifically for your active role.
+              </p>
+            )}
+
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              {isSimulatedHomeIp ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleReturnToOfficeNetwork}
-                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  {busy ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-4 h-4" />
-                  )}
-                  Return to Office Network
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleSandboxEnroll}
-                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  {busy ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-4 h-4" />
-                  )}
-                  Enroll This Workstation &amp; Whitelist My Office IP
-                </button>
-              )}
+              {!isSuspended &&
+                (isSimulatedHomeIp ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleReturnToOfficeNetwork}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {busy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4" />
+                    )}
+                    Return to Office Network
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleSandboxEnroll}
+                    className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {busy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4" />
+                    )}
+                    Enroll This Workstation &amp; Whitelist My Office IP
+                  </button>
+                ))}
 
               {onLogout && (
                 <button
