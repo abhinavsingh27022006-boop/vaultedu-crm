@@ -118,36 +118,35 @@ export async function GET(req: Request) {
   };
 
   const offset = (page - 1) * limit;
-  const [total, onlineCount] = await Promise.all([
-    prisma.lead.count({ where }),
-    prisma.lead.count({ where: onlineWhere }),
-  ]);
+  // Run sequentially to avoid P2024 pool exhaustion under serverless connection_limit=1.
+  const total = await prisma.lead.count({ where });
+  const onlineCount = await prisma.lead.count({ where: onlineWhere });
 
   const onlineSkip = Math.min(offset, onlineCount);
   const onlineTake = Math.max(0, Math.min(limit, onlineCount - onlineSkip));
   const offlineSkip = Math.max(0, offset - onlineCount);
   const offlineTake = Math.max(0, limit - onlineTake);
 
-  const [onlineLeads, offlineLeads] = await Promise.all([
+  const onlineLeads =
     onlineTake > 0
-      ? prisma.lead.findMany({
+      ? await prisma.lead.findMany({
           where: onlineWhere,
           skip: onlineSkip,
           take: onlineTake,
           orderBy: [{ lastOnlineAt: "desc" }, { updatedAt: "desc" }],
           include: leadInclude,
         })
-      : Promise.resolve([]),
+      : [];
+  const offlineLeads =
     offlineTake > 0
-      ? prisma.lead.findMany({
+      ? await prisma.lead.findMany({
           where: offlineWhere,
           skip: offlineSkip,
           take: offlineTake,
           orderBy: [{ slaDueAt: "asc" }, { updatedAt: "desc" }],
           include: leadInclude,
         })
-      : Promise.resolve([]),
-  ]);
+      : [];
 
   const leads = [...onlineLeads, ...offlineLeads];
 

@@ -35,6 +35,8 @@ interface TimelineComposerPaneProps {
   lead: SafeLeadRow | null;
   interactions: InteractionItem[];
   loadingDossier: boolean;
+  detailError?: string | null;
+  onRetryDetail?: () => void;
   insertedDraft?: InsertedDraftPayload | null;
   switchChannelRequest?: { nonce: number; channel: ChannelType } | null;
   antiExfiltrationHandlers: {
@@ -186,6 +188,8 @@ export function TimelineComposerPane({
   lead,
   interactions,
   loadingDossier,
+  detailError,
+  onRetryDetail,
   insertedDraft,
   switchChannelRequest,
   antiExfiltrationHandlers,
@@ -529,9 +533,52 @@ export function TimelineComposerPane({
         className="flex-1 overflow-y-auto p-4 space-y-3"
       >
         {loadingDossier ? (
-          <div className="py-12 flex items-center justify-center gap-2 text-slate-500 text-xs">
-            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-            Loading masked dossier &amp; logging VIEW_PROFILE...
+          <div className="space-y-3 py-2" aria-busy="true" aria-label="Loading timeline">
+            <div className="flex items-center justify-center gap-2 text-slate-500 text-xs pb-1">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+              Loading masked timeline &amp; logging VIEW_PROFILE...
+            </div>
+            {[
+              { align: "justify-start", width: "w-3/4" },
+              { align: "justify-end", width: "w-2/3" },
+              { align: "justify-start", width: "w-1/2" },
+            ].map((row, idx) => (
+              <div key={idx} className={`flex ${row.align}`}>
+                <div
+                  className={`${row.width} rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2 animate-pulse`}
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="h-4 w-16 rounded-full bg-slate-200" />
+                    <div className="h-3 w-24 rounded bg-slate-100" />
+                  </div>
+                  <div className="h-3 w-full rounded bg-slate-100" />
+                  <div className="h-3 w-4/5 rounded bg-slate-100" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : detailError ? (
+          <div className="py-10 flex items-center justify-center">
+            <div className="max-w-md w-full rounded-2xl border border-rose-200 bg-rose-50/80 p-5 text-center space-y-3">
+              <ShieldAlert className="w-7 h-7 text-rose-600 mx-auto" />
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-rose-900">
+                  Could not load timeline
+                </p>
+                <p className="text-xs text-rose-700 leading-relaxed">
+                  {detailError}
+                </p>
+              </div>
+              {onRetryDetail && (
+                <button
+                  type="button"
+                  onClick={onRetryDetail}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
+                >
+                  Could not load timeline — Click to Retry
+                </button>
+              )}
+            </div>
           </div>
         ) : filteredInteractions.length === 0 ? (
           <div className="py-12 text-center text-xs text-slate-500">

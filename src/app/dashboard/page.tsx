@@ -47,6 +47,10 @@ function getIstDateKey(d: Date): string {
   return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -62,6 +66,7 @@ export default function DashboardPage() {
   const [selectedLead, setSelectedLead] = useState<SafeLeadRow | null>(null);
   const [interactions, setInteractions] = useState<InteractionItem[]>([]);
   const [loadingDossier, setLoadingDossier] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [auditLogged, setAuditLogged] = useState(false);
   const [lastAuditEntry, setLastAuditEntry] = useState<LastAuditEntry | null>(
     null
@@ -106,10 +111,31 @@ export default function DashboardPage() {
   const prevOnlineIdsRef = useRef<Set<string>>(new Set());
   const seededOnlineIdsRef = useRef(false);
   const selectedLeadIdRef = useRef<string | null>(null);
+  const leadsRef = useRef<SafeLeadRow[]>([]);
+  const detailReqSeqRef = useRef(0);
+  const detailLoadedLeadIdRef = useRef<string | null>(null);
+  const queueInFlightRef = useRef(false);
+  const meetingsInFlightRef = useRef(false);
+  const initialMeetingsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   useEffect(() => {
     selectedLeadIdRef.current = selectedLeadId;
   }, [selectedLeadId]);
+
+  useEffect(() => {
+    leadsRef.current = leads;
+  }, [leads]);
+
+  useEffect(() => {
+    return () => {
+      if (initialMeetingsTimerRef.current) {
+        clearTimeout(initialMeetingsTimerRef.current);
+        initialMeetingsTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleBlockedAction = useCallback(
     (msg: string) => {
@@ -130,60 +156,158 @@ export default function DashboardPage() {
   );
 
   const loadDossier = useCallback(
-    async (leadId: string) => {
+    async (leadId: string, summaryOverride?: SafeLeadRow) => {
+      const seq = ++detailReqSeqRef.current;
+      const isSwitchingLead = selectedLeadIdRef.current !== leadId;
+      const summary =
+        summaryOverride ??
+        leadsRef.current.find((row) => row.id === leadId) ??
+        null;
+
+      selectedLeadIdRef.current = leadId;
       setSelectedLeadId(leadId);
-      latestTimestampRef.current = null;
+      setDetailError(null);
       setLoadingDossier(true);
       setAuditLogged(false);
 
-      try {
-        const res = await fetch(`/api/leads/${leadId}`, { cache: "no-store" });
-        const data = await res.json();
-        if (res.status === 401) {
-          router.push("/login");
-          return;
-        }
-        if (
-          res.status === 403 &&
-          (data.code === "BLOCKED_IP" || data.code === "BLOCKED_DEVICE")
-        ) {
-          setBlocked({
-            code: data.code,
-            detectedIp: data.detectedIp ?? "unknown",
-            deviceStatus: data.deviceStatus,
-            isSimulatedHomeIp: data.isSimulatedHomeIp,
-            message: data.message,
-          });
-          return;
-        }
-        if (res.ok) {
-          const fullLead: SafeLeadRow = {
-            ...data.lead,
-            assignedTo: data.assignedTo ?? null,
-          };
-          const list: InteractionItem[] = data.interactions ?? [];
-          setSelectedLead(fullLead);
-          setRawLeadPayload((data.lead ?? null) as Record<string, unknown> | null);
-          setLastAuditEntry((data.lastAuditEntry ?? null) as LastAuditEntry | null);
-          setInteractions(list);
-          setAuditLogged(Boolean(data.auditLogged));
-          latestTimestampRef.current =
-            list.length > 0 ? list[list.length - 1].createdAt : null;
-        } else {
+      // Immediately render clicked lead summary so center/right panes never stick on "Select a Student Lead"
+      if (summary) {
+        setSelectedLead((prev) =>
+          !isSwitchingLead && prev?.id === leadId ? prev : summary
+        );
+      } else if (isSwitchingLead) {
+        setSelectedLead(null);
+      }
+
+      if (isSwitchingLead) {
+        latestTimestampRef.current = null;
+        detailLoadedLeadIdRef.current = null;
+        setInteractions([]);
+        setRawLeadPayload(null);
+        setLastAuditEntry(null);
+      }
+
+      const retryDelays = [350, 800];
+      for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+        if (detailReqSeqRef.current !== seq) return;
+        try {
+          const res = await fetch(`/api/leads/${leadId}`, { cache: "no-store" });
+          if (detailReqSeqRef.current !== seq) return;
+
+          let data: Record<string, unknown> | null = null;
+          try {
+            data = (await res.json()) as Record<string, unknown>;
+          } catch {
+            data = null;
+          }
+
+          if (res.status === 401) {
+            router.push("/login");
+            return;
+          }
+          if (
+            res.status === 403 &&
+            data &&
+            (data.code === "BLOCKED_IP" || data.code === "BLOCKED_DEVICE")
+          ) {
+            setBlocked({
+              code: data.code as "BLOCKED_IP" | "BLOCKED_DEVICE",
+              detectedIp: String(data.detectedIp ?? "unknown"),
+              deviceStatus:
+                typeof data.deviceStatus === "string"
+                  ? data.deviceStatus
+                  : undefined,
+              isSimulatedHomeIp: Boolean(data.isSimulatedHomeIp),
+              message:
+                typeof data.message === "string" ? data.message : undefined,
+            });
+            setLoadingDossier(false);
+            return;
+          }
+
+          if (res.ok && data && data.lead) {
+            const fullLead: SafeLeadRow = {
+              ...(data.lead as SafeLeadRow),
+              assignedTo:
+                (data.assignedTo as SafeLeadRow["assignedTo"]) ?? null,
+            };
+            const list: InteractionItem[] = Array.isArray(data.interactions)
+              ? (data.interactions as InteractionItem[])
+              : [];
+            setSelectedLead(fullLead);
+            setRawLeadPayload(
+              (data.lead ?? null) as Record<string, unknown> | null
+            );
+            setLastAuditEntry(
+              (data.lastAuditEntry ?? null) as LastAuditEntry | null
+            );
+            setInteractions(list);
+            setAuditLogged(Boolean(data.auditLogged));
+            setDetailError(null);
+            detailLoadedLeadIdRef.current = leadId;
+            latestTimestampRef.current =
+              list.length > 0 ? list[list.length - 1].createdAt : null;
+            setLoadingDossier(false);
+            return;
+          }
+
+          if (res.status >= 400 && res.status < 500) {
+            const msg =
+              typeof data?.message === "string"
+                ? data.message
+                : `Access denied (HTTP ${res.status}).`;
+            setDetailError(msg);
+            showToast({
+              tone: "error",
+              title: "Unable to open dossier",
+              description: msg,
+            });
+            setLoadingDossier(false);
+            return;
+          }
+
+          if (attempt < retryDelays.length) {
+            await sleep(retryDelays[attempt]);
+            continue;
+          }
+
+          const errMsg =
+            typeof data?.message === "string"
+              ? data.message
+              : `Server temporarily busy (HTTP ${res.status}).`;
+          setDetailError(errMsg);
           showToast({
             tone: "error",
-            title: "Unable to open dossier",
-            description: data.message ?? "Access denied.",
+            title: "Could not load timeline",
+            description: errMsg,
           });
+          setLoadingDossier(false);
+          return;
+        } catch {
+          if (detailReqSeqRef.current !== seq) return;
+          if (attempt < retryDelays.length) {
+            await sleep(retryDelays[attempt]);
+            continue;
+          }
+          const errMsg =
+            "Network error while loading timeline. Click below to retry.";
+          setDetailError(errMsg);
+          showToast({
+            tone: "error",
+            title: "Could not load timeline",
+            description: errMsg,
+          });
+          setLoadingDossier(false);
+          return;
         }
-      } finally {
-        setLoadingDossier(false);
       }
     },
     [router, showToast]
   );
 
   const loadMeetings = useCallback(async (showSpinner = false) => {
+    if (meetingsInFlightRef.current) return;
+    meetingsInFlightRef.current = true;
     if (showSpinner) setLoadingMeetings(true);
     try {
       const res = await fetch("/api/meetings", { cache: "no-store" });
@@ -195,20 +319,24 @@ export default function DashboardPage() {
     } catch {
       // Ignore transient meeting fetch errors
     } finally {
+      meetingsInFlightRef.current = false;
       if (showSpinner) setLoadingMeetings(false);
     }
   }, []);
 
   const refreshQueueSilent = useCallback(async () => {
+    if (queueInFlightRef.current) return;
+    queueInFlightRef.current = true;
     try {
       const res = await fetch("/api/leads?limit=25", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       const rows: SafeLeadRow[] = data.leads ?? [];
+      leadsRef.current = rows;
       setLeads(rows);
       setTotalLeads(data.total ?? rows.length);
 
-      // Sync live presence fields into currently selected dossier
+      // Sync live presence fields into currently selected dossier without wiping detail state
       const currentSelectedId = selectedLeadIdRef.current;
       if (currentSelectedId) {
         const fresh = rows.find((r) => r.id === currentSelectedId);
@@ -250,6 +378,8 @@ export default function DashboardPage() {
       seededOnlineIdsRef.current = true;
     } catch {
       // Ignore transient poll errors
+    } finally {
+      queueInFlightRef.current = false;
     }
   }, []);
 
@@ -299,6 +429,7 @@ export default function DashboardPage() {
 
         if (leadsRes.ok) {
           const rows: SafeLeadRow[] = leadsData.leads ?? [];
+          leadsRef.current = rows;
           setLeads(rows);
           setTotalLeads(leadsData.total ?? rows.length);
 
@@ -308,20 +439,34 @@ export default function DashboardPage() {
           );
           seededOnlineIdsRef.current = true;
 
+          const currentSelectedId = selectedLeadIdRef.current;
           const targetId =
             preferLeadId ??
-            (selectedLeadId && rows.some((r) => r.id === selectedLeadId)
-              ? selectedLeadId
+            (currentSelectedId && rows.some((r) => r.id === currentSelectedId)
+              ? currentSelectedId
               : rows[0]?.id ?? null);
 
           if (targetId) {
-            void loadDossier(targetId);
+            const targetSummary = rows.find((r) => r.id === targetId);
+            void loadDossier(targetId, targetSummary);
           } else {
+            detailReqSeqRef.current += 1;
+            detailLoadedLeadIdRef.current = null;
+            selectedLeadIdRef.current = null;
+            setSelectedLeadId(null);
             setSelectedLead(null);
             setInteractions([]);
+            setDetailError(null);
           }
 
-          void loadMeetings(true);
+          // Stagger initial meetings fetch (~300ms after leads complete) to avoid cold-start pool contention
+          if (initialMeetingsTimerRef.current) {
+            clearTimeout(initialMeetingsTimerRef.current);
+          }
+          initialMeetingsTimerRef.current = setTimeout(() => {
+            initialMeetingsTimerRef.current = null;
+            void loadMeetings(true);
+          }, 300);
         }
       } catch {
         showToast({
@@ -333,7 +478,7 @@ export default function DashboardPage() {
         setLoading(false);
       }
     },
-    [loadDossier, loadMeetings, router, selectedLeadId, showToast]
+    [loadDossier, loadMeetings, router, showToast]
   );
 
   useEffect(() => {
@@ -345,16 +490,9 @@ export default function DashboardPage() {
   useEffect(() => {
     if (blocked || loading) return;
 
-    let inFlight = false;
-    const timer = setInterval(async () => {
-      if (inFlight) return;
+    const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
-      inFlight = true;
-      try {
-        await refreshQueueSilent();
-      } finally {
-        inFlight = false;
-      }
+      void refreshQueueSilent();
     }, 3000);
 
     return () => clearInterval(timer);
@@ -380,6 +518,8 @@ export default function DashboardPage() {
 
     const timer = setInterval(async () => {
       if (!active || inFlight) return;
+      // Avoid competing with initial dossier load or retrying state under connection_limit=1
+      if (detailLoadedLeadIdRef.current !== pollLeadId) return;
       if (typeof document !== "undefined" && document.hidden) return;
       inFlight = true;
       try {
@@ -537,7 +677,8 @@ export default function DashboardPage() {
         title: `Scheduled: ${meeting.title}`,
         description: `${emailDesc} • Portal Pop-Up Card Sent • WhatsApp Receipt Logged`,
       });
-      await Promise.all([loadMeetings(false), refreshQueueSilent()]);
+      await loadMeetings(false);
+      await refreshQueueSilent();
       if (meeting.leadId === selectedLeadIdRef.current) {
         try {
           const res = await fetch(
@@ -807,6 +948,12 @@ export default function DashboardPage() {
               lead={selectedLead}
               interactions={interactions}
               loadingDossier={loadingDossier}
+              detailError={detailError}
+              onRetryDetail={() => {
+                if (selectedLeadIdRef.current) {
+                  void loadDossier(selectedLeadIdRef.current);
+                }
+              }}
               insertedDraft={insertedDraft}
               switchChannelRequest={switchChannelRequest}
               antiExfiltrationHandlers={antiExfiltrationHandlers}

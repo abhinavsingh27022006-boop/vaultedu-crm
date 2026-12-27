@@ -111,10 +111,11 @@ export async function evaluatePerimeterStatus(req: Request) {
   const cookies = parseCookies(req);
   const { effectiveIp, isSimulatedHomeIp } = resolveEffectiveIp(req, cookies);
 
-  const [orgSetting, allowlist] = await Promise.all([
-    getOrgSettingOrDefault(),
-    prisma.officeIpAllowlist.findMany({ where: { isActive: true } }),
-  ]);
+  // Run sequentially to avoid P2024 pool exhaustion under serverless connection_limit=1.
+  const orgSetting = await getOrgSettingOrDefault();
+  const allowlist = await prisma.officeIpAllowlist.findMany({
+    where: { isActive: true },
+  });
 
   const ipAllowed = !orgSetting.enforceIpLock || isIpAllowed(effectiveIp, allowlist);
 
@@ -200,10 +201,11 @@ export async function enforcePerimeter(
     };
   }
 
-  const [orgSetting, allowlist] = await Promise.all([
-    getOrgSettingOrDefault(),
-    prisma.officeIpAllowlist.findMany({ where: { isActive: true } }),
-  ]);
+  // Run sequentially to avoid P2024 pool exhaustion under serverless connection_limit=1.
+  const orgSetting = await getOrgSettingOrDefault();
+  const allowlist = await prisma.officeIpAllowlist.findMany({
+    where: { isActive: true },
+  });
 
   if (orgSetting.enforceIpLock && !isIpAllowed(effectiveIp, allowlist)) {
     await writeAuditLog({
